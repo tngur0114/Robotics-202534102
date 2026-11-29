@@ -9,12 +9,6 @@ ESP32와 2D LiDAR를 사용하여 4륜 이동 로봇이 주변 장애물을 인�
 ## 1. Demo
 
 <p align="center">
-  <a href="./assets/demo_video.mp4">
-    <img src="./docs/demo-preview.gif" width="320" alt="LiDAR 장애물 회피 주행 데모 미리보기">
-  </a>
-</p>
-
-<p align="center">
   <a href="./assets/demo_video.mp4">전체 데모 영상 (MP4)</a> ·
   <a href="./demos/demo6.ino">최종 Arduino 코드</a>
 </p>
