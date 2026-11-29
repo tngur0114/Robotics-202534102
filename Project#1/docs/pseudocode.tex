@@ -1,0 +1,201 @@
+\documentclass{article}
+\usepackage[a4paper,margin=1.5cm]{geometry}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amsmath}
+
+\newcommand{\stopped}{\mathrm{STOPPED}}
+\newcommand{\forward}{\mathrm{FORWARD}}
+\newcommand{\reverse}{\mathrm{REVERSING}}
+\newcommand{\turning}{\mathrm{TURNING}}
+
+\begin{document}
+
+% ==================================================
+% Algorithm 1
+% ==================================================
+
+\begin{algorithm}[H]
+\caption{LiDAR-Based Obstacle Avoidance and Corner Escape}
+\small
+\begin{algorithmic}[1]
+
+\Require LiDAR, four-wheel motors; distances in mm, time in ms
+
+\Procedure{ObstacleAvoidance}{}
+
+    \State \Call{Initialize}{LiDAR, Motors}
+    \State $\mathit{motion}\gets\stopped,
+        \quad \mathit{previousAngle}\gets-1$
+    \State $\mathit{scanning},\mathit{backedUp}
+        \gets\mathrm{false}$
+    \State $\mathit{turnLeft}\gets\mathrm{true}$
+    \State $\mathrm{START\_PWM}\gets200$
+    \State $F_s \gets [145^\circ,215^\circ]$
+    \State $B_s \gets [325^\circ,360^\circ)
+        \cup [0^\circ,35^\circ]$
+
+    \While{true}
+
+        \State $t\gets$ \Call{Millis}{}
+
+        \If{\Call{SensorTimeout}{$t,150,400$}}
+            \State \Call{SetMotion}{$\stopped,t$}
+            \State \Call{ResetScan}{}
+            \State $\mathit{backedUp}\gets\mathrm{false}$
+
+        \ElsIf{\Call{MotionExpired}{$t,350,400$}}
+            \State \Call{SetMotion}{$\stopped,t$}
+
+        \ElsIf{\Call{BoostExpired}{$t,160$}}
+            \State \Call{ApplyNormalPWM}{160,175,150}
+        \EndIf
+
+        \State $P\gets$ \Call{ReadValidPacket}{}
+
+        \If{$P=\mathrm{INVALID}$}
+            \State \textbf{continue}
+        \EndIf
+
+        \State $\mathit{lastPacket}\gets t$
+
+        \For{$(\theta,d)$ \textbf{in}
+            \Call{DecodePoints}{$P$}}
+
+            \If{$\mathit{previousAngle}-\theta>180$}
+
+                \If{$\mathit{scanning}$}
+                    \State \Call{FinishScan}{$t$}
+                \EndIf
+
+                \State \Call{StartScan}
+                    {$t,\mathit{motion}=\stopped$}
+
+            \EndIf
+
+            \State $\mathit{previousAngle}\gets\theta$
+
+            \If{$\mathit{scanning}\land 0<d\leq12000$}
+
+                \State \Call{UpdateSectorDistances}{$d$}
+                \State \Call{UpdateSectorDistances}{$\theta,d$}
+
+                \State $\mathit{hit}\gets
+                    (\mathit{motion}=\forward
+                    \land \theta\in F_s
+                    \land d\leq350)$
+
+                \State $\mathit{hit}\gets\mathit{hit}
+                    \lor(\mathit{motion}=\reverse
+                    \land\theta\in B_s
+                    \land d\leq350)$
+
+                \If{$\mathit{hit}\lor
+                    (\mathit{motion}=\turning
+                    \land d\leq220)$}
+
+                    \State \Call{SetMotion}{$\stopped,t$}
+
+                \EndIf
+
+            \EndIf
+
+        \EndFor
+
+    \EndWhile
+
+\EndProcedure
+
+\end{algorithmic}
+\end{algorithm}
+
+
+% ==================================================
+% Algorithm 2
+% ==================================================
+
+\begin{algorithm}[H]
+\caption{Scan-Based Motion Decision}
+\small
+\begin{algorithmic}[1]
+
+\Procedure{FinishScan}{$t$}
+
+    \State $\mathit{latest}\gets\mathit{scan},
+        \quad \mathit{lastScan}\gets t$
+
+    \State $F,L,R,B\gets$
+        \Call{GetValidDistances}{$\mathit{latest}$}
+
+    \State $d_{min}\gets\mathit{latest.nearest}$
+
+    \If{$\mathit{motion}\neq\stopped$}
+
+        \State $\mathit{bad}\gets
+            (\mathit{motion}=\forward\land F<0)$
+
+        \State $\mathit{bad}\gets\mathit{bad}
+            \lor(\mathit{motion}=\reverse\land B<0)$
+
+        \If{$\mathit{bad}\lor
+            (\mathit{motion}=\turning\land d_{min}=0)$}
+
+            \State \Call{SetMotion}{$\stopped,t$}
+
+        \EndIf
+
+        \State \Return
+
+    \EndIf
+
+    \If{$\neg\mathit{scanStartedStopped}\lor F<0$}
+        \State \Return
+    \EndIf
+
+    \State $\mathit{canLeft}\gets
+        (d_{min}>220)\land(L>220)$
+
+    \State $\mathit{canRight}\gets
+        (d_{min}>220)\land(R>220)$
+
+    \If{$F>450\land
+        (\neg\mathit{backedUp}\lor
+        (\neg\mathit{canLeft}\land\neg\mathit{canRight}))$}
+
+        \State $\mathit{backedUp}\gets\mathrm{false}$
+        \State \Call{SetMotion}{$\forward,t$}
+
+    \ElsIf{$\mathit{canLeft}\lor\mathit{canRight}$}
+
+        \If{$\neg\mathit{canRight}\lor
+            (\mathit{canLeft}\land L>R+100)$}
+
+            \State $\mathit{turnLeft}\gets\mathrm{true}$
+
+        \ElsIf{$\neg\mathit{canLeft}\lor
+            (\mathit{canRight}\land R>L+100)$}
+
+            \State $\mathit{turnLeft}\gets\mathrm{false}$
+
+        \EndIf
+
+        \State $\mathit{backedUp}\gets\mathrm{false}$
+        \State \Call{SetMotion}{$\turning,t$}
+
+    \ElsIf{$B>450$}
+
+        \State $\mathit{backedUp}\gets\mathrm{true}$
+        \State \Call{SetMotion}{$\reverse,t$}
+
+    \Else
+
+        \State \Call{SetMotion}{$\stopped,t$}
+
+    \EndIf
+
+\EndProcedure
+
+\end{algorithmic}
+\end{algorithm}
+
+\end{document}
