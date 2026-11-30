@@ -66,7 +66,7 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 - demo1 ~ demo6의 단계별 알고리즘 개선 및 실제 로봇 주행 테스트
 - 최종 구현 버전: `demo6`
 
-[Project #1 상세 README](./Project#1/README.md) | [Demo Video](./Project#1/assets/demo_video.mp4)
+[Project #1 상세 README](./Project%231/README.md) | [Demo Video](./Project%231/assets/demo_video.mp4)
 
 ## Repository Structure
 
