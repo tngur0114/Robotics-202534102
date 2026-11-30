@@ -4,7 +4,7 @@ from sensor_msgs.msg import LaserScan
 from tf2_geometry_msgs import PointStamped
 from visualization_msgs.msg import Marker, MarkerArray
 import tf2_ros
-from rclpy.duration import Duration
+from rclpy.qos import qos_profile_sensor_data
 import math
 
 
@@ -12,8 +12,13 @@ class LidarMapper(Node):
     def __init__(self):
         super().__init__('lidar_mapper')
 
-        self.sub = self.create_subscription(LaserScan, '/scan', self.scan_callback, 10)
-        self.marker_pub = self.create_publisher(MarkerArray, '/lidar_points', 10)
+        self.sub = self.create_subscription(
+            LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data
+        )
+
+        self.marker_pub = self.create_publisher(
+            MarkerArray, '/lidar_points', 10
+        )
 
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
@@ -21,7 +26,37 @@ class LidarMapper(Node):
         self.points = []
 
     def scan_callback(self, msg: LaserScan):
-        
+
+        scan_points = []
+
+        for i, distance in enumerate(msg.ranges):
+
+            angle = msg.angle_min + i * msg.angle_increment
+
+            if not math.isfinite(distance):
+                continue
+
+            if distance < msg.range_min or distance > msg.range_max:
+                continue
+
+            point = PointStamped()
+            point.header = msg.header
+
+            point.point.x = distance * math.cos(angle)
+            point.point.y = distance * math.sin(angle)
+            point.point.z = 0.0
+
+            try:
+                transformed = self.tf_buffer.transform(point, 'odom')
+
+                scan_points.append(transformed.point)
+
+            except Exception as e:
+                self.get_logger().warn(f"TF not ready: {e}")
+                return
+
+        self.points.extend(scan_points)
+        self.points = self.points[-2000:]
 
         self.publish_markers()
 
@@ -41,6 +76,7 @@ class LidarMapper(Node):
             marker.pose.position.x = p.x
             marker.pose.position.y = p.y
             marker.pose.position.z = 0.0
+            marker.pose.orientation.w = 1.0
 
             marker.scale.x = 0.05
             marker.scale.y = 0.05
