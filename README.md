@@ -4,15 +4,19 @@ Jeon Suhyeok
 
 # Robotics Study
 
-로보틱스의 기초 이론부터 임베디드 시스템, ROS 2 기반 로봇 소프트웨어 개발까지 학습한 내용과 실습 코드를 정리한 리포지토리입니다.
+로보틱스 기초 이론, 임베디드 시스템, ROS 2 기반 로봇 소프트웨어 개발, SLAM 및 자율주행에 대한 학습 내용과 실습 코드를 정리한 리포지토리입니다.
+
+수업에서 학습한 이론을 바탕으로 실제 로봇과 시뮬레이션 환경에서 알고리즘을 구현하고, 구현 과정에서 발생한 문제와 개선 사항을 기록합니다.
 
 ## 학습 목표
 
 - 로봇의 Perception, Planning, Control 파이프라인 이해
 - ESP32 기반 임베디드 시스템 및 하드웨어 제어
-- 센서 데이터 수집 및 통신 프로토콜 이해
+- 센서 데이터 처리 및 통신 프로토콜 이해
+- LiDAR 기반 장애물 회피 알고리즘 구현
 - ROS 2 기반 로봇 소프트웨어 개발
-- 시뮬레이션 및 로봇 내비게이션 구현
+- TF 및 Odometry를 이용한 로봇의 좌표계와 위치 추정
+- SLAM, Localization 및 Navigation의 원리 이해와 구현
 
 ## Development Environment
 
@@ -20,12 +24,13 @@ Jeon Suhyeok
 |---|---|
 | OS | Ubuntu 24.04 LTS |
 | Framework | ROS 2 Jazzy |
-| MCU | ESP32 |
 | Language | Python, C, C++ |
+| Hardware | ESP32, 4륜 이동 로봇 |
+| Sensor | 2D LiDAR, IMU, Encoder |
+| Robot Model | TurtleBot3 Burger |
 | IDE | VS Code, Arduino IDE |
-| Build Tool | Colcon, CMake |
-| Sensor | IMU, LiDAR |
-| Version Control | Git, GitHub |
+| Simulation & Visualization | Gazebo, RViz2 |
+| SLAM | SLAM Toolbox |
 
 ## Lecture Notes
 
@@ -43,23 +48,38 @@ Jeon Suhyeok
 | 2026.11.21 | I2C, UART, IMU, LiDAR, 모터 제어 및 ROS 2 기초 | [Notes](./20261121/README.md) |
 | 2026.11.22 | Publisher/Subscriber, Launch, Custom Interface, Service | [Notes](./20261122/README.md) |
 
+### Week 3 - Obstacle Avoidance, SLAM & Localization
+
+| Date | Contents | README |
+|---|---|---|
+| 2026.11.28 | LiDAR, Gazebo, RViz2, 장애물 회피, Odometry, State Machine, Recovery Action, TF 기초 | [Notes](./20261128/README.md) |
+| 2026.11.29 | TF 좌표 변환, LiDAR 포인트 누적, SLAM Toolbox, Wheel/LiDAR Odometry, ICP, Kalman Filter, Particle Filter, AMCL | [Notes](./20261129/README.md) |
+
+## Projects
+
+### Project #1 - LiDAR 기반 장애물 회피 및 코너 탈출
+
+ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너 탈출 알고리즘 구현.
+
+- LiDAR Packet Parsing 및 방향별 거리 데이터 처리
+- State Machine 기반 장애물 회피 및 탈출
+- demo1 ~ demo6의 단계별 알고리즘 개선 및 실제 로봇 주행 테스트
+- 최종 구현 버전: `demo6`
+
+[Project #1 상세 README](./Project%20%231/README.md) | [Demo Video](./Project%20%231/assets/demo_video.mp4)
+
 ## Repository Structure
 
 ```text
 .
 ├── 20261114/
-│   └── README.md
 ├── 20261115/
-│   └── README.md
 ├── 20261121/
-│   └── README.md
 ├── 20261122/
-│   └── README.md
+├── 20261128/
+├── 20261129/
+├── Project #1/
 └── README.md
 ```
 
-각 날짜별 디렉토리에서 해당 수업의 이론 정리 및 실습 코드를 확인할 수 있습니다.
-
-## Projects
-
-추후 진행하는 프로젝트의 구현 과정, 알고리즘 및 실험 결과를 정리할 예정입니다.
+날짜별 디렉토리에는 수업 이론과 실습 내용을, 프로젝트별 디렉토리에는 알고리즘 설계, 구현 코드, 개발 과정 및 실험 결과를 정리합니다.
