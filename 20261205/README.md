@@ -1,34 +1,46 @@
-# [4주차 - 12/05] Mapping, SLAM Optimization, Sensor Fusion 및 ROS2 패키지 커스터마이징
+# [4주차 - 12/05] Mapping, SLAM Optimization 및 ROS 2 패키지 커스터마이징
 
 ## 학습 내용
 
 - Occupancy Grid Map과 Bayesian Estimation
-- 지도 데이터 표현 방식과 PGM, YAML 파일
+- 지도 데이터 표현 방식 및 PGM, YAML 파일 구조
 - SLAM Toolbox를 이용한 지도 작성 및 저장
-- 지도 해상도에 따른 데이터 크기와 정밀도 변화
+- 지도 해상도에 따른 정밀도 및 연산량 변화
 - SLAM의 Prediction, Update, Mapping Cycle
 - Nav2와 AMCL을 이용한 Localization
-- 대칭 구조, 고속 주행, 센서 Noise에 따른 SLAM 실패
+- 대칭 구조, 고속 주행 및 센서 Noise에 따른 SLAM의 한계
 - SLAM Front-end, Back-end, Factor Graph, Loop Closure
-- Launch 파일을 이용한 SLAM 실행 환경 구성
-- Gazebo Custom World 생성 및 실행
-- EKF 기반 Sensor Fusion
-- SLAM Toolbox의 위치 보정 주기 조절
-- 외부 패키지의 설정 파일 분석 및 커스터마이징
-- Custom Config 패키지의 파일 구조와 의존 관계
+- Launch 파일을 이용한 SLAM 실행 자동화
+- Gazebo Custom World 구성
+- Sensor Fusion의 필요성과 EKF 적용 시도
+- SLAM Toolbox의 Scan 처리 기준 변경
+- 기존 ROS 2 패키지의 Launch, Config, Model 파일 분석
+- Custom Config 패키지 구성 및 파일 간 연결 관계
 - setup.py의 data_files, glob() 및 Wildcard
 
 ## 1. SLAM 및 Localization 복습
 
-SLAM은 로봇의 위치 추정(Localization)과 지도 작성(Mapping)을 함께 수행하는 기술이다.
+SLAM(Simultaneous Localization and Mapping)은 로봇의 위치 추정과 지도 작성을 동시에 수행하는 기술이다.
 
-지도를 작성하려면 로봇의 현재 위치를 알아야 하고, 로봇의 위치를 정확하게 추정하려면 주변 환경의 지도 정보가 필요하다.
+로봇의 위치를 추정하기 위해서는 주변 환경의 지도 정보가 필요하고, 지도를 작성하기 위해서는 로봇의 현재 위치와 방향을 알아야 한다.
 
-Odometry만으로 위치를 추정하면 센서 Noise, Wheel Slip 등의 영향으로 오차가 누적되기 때문에 실제 센서 측정값과 지도를 비교하는 과정이 필요하다.
+Odometry를 통해 로봇의 이동량을 계산할 수 있지만 Wheel Slip, 센서 Noise 등의 영향으로 오차가 누적되기 때문에 실제 센서 관측값과 지도를 비교하여 위치를 보정해야 한다.
 
-이전 강의에서는 Wheel Odometry, LiDAR Odometry, ICP, Particle Filter 및 AMCL을 통해 로봇의 위치를 추정하는 방법을 학습했다.
+```
+Odometry
+    ↓
+Robot Pose Prediction
+    ↓
+LiDAR Scan과 기존 Map 비교
+    ↓
+Robot Pose Correction
+    ↓
+보정된 위치를 기준으로 Mapping
+```
 
-이번 강의에서는 위치 추정 이후 지도가 어떤 방식으로 작성되는지, SLAM의 오차를 어떻게 보정하는지, 실제 ROS 2 패키지에서 이러한 설정을 어떻게 관리하는지를 다룬다.
+이전 강의에서는 Wheel Odometry, LiDAR Odometry, ICP, Particle Filter 및 AMCL을 중심으로 Localization을 학습하였다.
+
+이번 강의에서는 Mapping의 원리와 SLAM의 위치 보정 과정을 살펴보고, 기존 ROS 2 패키지의 설정을 수정하여 SLAM 실행 환경을 직접 구성한다.
 
 ## 2. Occupancy Grid Map
 
@@ -36,7 +48,7 @@ Odometry만으로 위치를 추정하면 센서 Noise, Wheel Slip 등의 영향�
 
 Occupancy Grid Map은 공간을 일정한 크기의 Cell로 나누고 각 Cell의 점유 여부를 나타내는 지도이다.
 
-각 Cell은 주변 환경에서 특정 영역을 의미하며, 장애물이 존재할 확률을 가진다.
+각 Cell은 해당 공간에 장애물이 존재할 확률을 가진다.
 
 | 구분 | 의미 | 시각화 |
 |---|---|---|
@@ -44,69 +56,65 @@ Occupancy Grid Map은 공간을 일정한 크기의 Cell로 나누고 각 Cell�
 | Occupied | 장애물이 존재하는 공간 | 검은색 |
 | Unknown | 점유 여부를 판단하지 못한 공간 | 회색 |
 
-Unknown은 크게 두 가지 상황에서 발생할 수 있다.
+LiDAR는 레이저가 반사된 위치뿐 아니라 레이저가 장애물에 도달하기 전까지 지나간 공간에 대한 정보도 제공할 수 있다.
 
-- 아직 로봇이 관측하지 않은 공간
-- 관측은 이루어졌지만 장애물 여부를 판단할 만큼 데이터가 충분하지 않은 공간
+```
+Robot ──────────────────── Obstacle
+  ●    □  □  □  □  □  □       ■
 
-지도는 내부적으로 가로와 세로 크기를 가진 Grid 데이터로 표현되며, 각 Cell의 값을 색상으로 변환하면 일반적인 2D 지도 이미지가 된다.
+       Free Space          Occupied
+```
+
+레이저가 통과한 공간은 장애물이 존재하지 않을 가능성이 높고, 레이저가 반사된 지점은 장애물이 존재할 가능성이 높다.
+
+아직 관측하지 못했거나 점유 여부를 판단하기 어려운 공간은 Unknown으로 표현한다.
 
 ### 2-2. LiDAR Point 누적과 Occupancy Grid Map
 
-이전 실습에서 구현한 LiDAR Mapper는 LaserScan 데이터를 TF를 통해 공통 좌표계로 변환하고, 측정된 점들을 누적하여 환경의 형태를 표현하였다.
-
-하지만 해당 방식은 레이저가 감지한 위치에 점을 표시할 뿐, 공간의 점유 확률을 계산하지 않는다.
+이전 실습에서 구현한 LiDAR Mapper는 LaserScan 데이터를 TF를 이용해 공통 좌표계로 변환하고 측정점을 누적하는 방식이었다.
 
 | 구분 | LiDAR Point 누적 | Occupancy Grid Map |
 |---|---|---|
-| 데이터 | LiDAR 측정점 | 각 Cell의 점유 정보 |
-| 장애물 판단 | 측정된 위치에 점 표시 | 반복 관측을 통한 확률 계산 |
-| 빈 공간 표현 | 별도로 판단하지 않음 | Free Space로 표현 |
+| 데이터 | 측정된 점의 좌표 | Cell별 점유 정보 |
+| 장애물 표현 | 측정점 표시 | 점유 확률 기반 분류 |
+| 빈 공간 | 별도로 판단하지 않음 | Free Space로 표현 |
 | 미관측 영역 | 별도로 판단하지 않음 | Unknown으로 표현 |
-| 활용 | 센서 데이터 시각화 | SLAM 및 Navigation |
+| 활용 | 센서 데이터 시각화 | SLAM, Navigation |
 
-실제 센서에는 측정 오차가 존재하기 때문에 한 번의 LiDAR 측정만으로 해당 위치가 장애물이라고 확정하지 않는다.
+Occupancy Grid Map에서는 장애물이 관측된 위치에 점을 표시하는 것에서 나아가 공간의 점유 여부를 판단한다.
 
-반복적으로 관측한 정보를 이용하여 각 Cell이 장애물일 확률을 갱신한다.
+센서의 측정값에는 오차가 존재하므로 반복적으로 관측한 정보를 이용해 각 Cell의 점유 확률을 갱신한다.
 
 ## 3. Bayesian Estimation을 이용한 Mapping
 
 ### 3-1. Bayes' Theorem
 
-Bayes 정리는 기존에 알고 있던 확률과 새로운 관측 정보를 이용하여 확률을 갱신하는 데 사용된다.
+Bayes 정리는 기존 확률과 새로운 관측 정보를 이용하여 확률을 갱신하는 방법이다.
 
 **P(A｜B) = P(B｜A) × P(A) / P(B)**
 
-- P(A): 사전확률(Prior)
-- P(B｜A): 가능도(Likelihood)
-- P(B): 관측값이 발생할 확률
-- P(A｜B): 사후확률(Posterior)
+| 항목 | 의미 |
+|---|---|
+| P(A) | 사전확률(Prior) |
+| P(B｜A) | 가능도(Likelihood) |
+| P(B) | 관측값이 발생할 확률 |
+| P(A｜B) | 사후확률(Posterior) |
 
-새로운 관측값을 얻었을 때 기존에 추정했던 확률을 수정할 수 있다는 점이 중요하다.
+Mapping에서는 특정 Cell이 장애물일 확률을 구하기 위해 사용한다.
 
-### 3-2. Occupancy Probability
-
-Mapping에서 구하고자 하는 값은 특정 Cell이 장애물일 확률이다.
-
-**P(cᵢ = occupied｜z₁:ₜ, x₁:ₜ)**
-
-- cᵢ: i번째 Cell
-- z₁:ₜ: 최초부터 현재까지의 센서 관측값
-- x₁:ₜ: 최초부터 현재까지의 로봇 위치
-
-아직 센서 관측이 이루어지지 않은 초기 상태에서는 해당 Cell이 장애물인지 빈 공간인지 알 수 없으므로 점유 확률을 0.5로 설정한다.
+아직 관측하지 않은 공간에서는 장애물의 존재 여부를 알 수 없으므로 초기 확률을 0.5로 설정할 수 있다.
 
 **P(occupied) = 0.5**
 
 **P(free) = 0.5**
 
-이후 새로운 LiDAR 데이터가 수신될 때마다 기존 확률을 갱신한다.
+새로운 LiDAR 측정값이 들어올 때마다 이전에 계산한 사후확률을 다음 계산의 사전확률로 사용한다.
 
-### 3-3. 점유 확률 계산
+### 3-2. 점유 확률 계산
 
 특정 Cell에서 LiDAR 반사가 감지되었다고 가정한다.
 
-강의에서 사용한 센서 모델의 예시는 다음과 같다.
+센서 모델의 예시는 다음과 같다.
 
 | 항목 | 확률 |
 |---|---:|
@@ -114,50 +122,40 @@ Mapping에서 구하고자 하는 값은 특정 Cell이 장애물일 확률이�
 | 빈 공간에서 잘못된 반사가 감지될 확률 | 0.02 |
 | 초기 장애물 확률 | 0.5 |
 
-Bayes 정리를 적용하면 다음과 같다.
-
-**P(occupied｜hit) = P(hit｜occupied) × P(occupied) / P(hit)**
-
-전체 관측 확률은 장애물이 존재하는 경우와 존재하지 않는 경우로 나눌 수 있다.
-
-**P(hit) = P(hit｜occupied) × P(occupied) + P(hit｜free) × P(free)**
-
 첫 번째 관측에서의 점유 확률은 다음과 같다.
 
 **P₁ = (0.8 × 0.5) / (0.8 × 0.5 + 0.02 × 0.5) ≈ 0.9756**
 
-두 번째 관측에서는 이전에 계산한 확률을 다시 사전확률로 사용한다.
+두 번째 관측에서는 첫 번째 계산 결과를 사전확률로 사용한다.
 
 **P₂ = (0.8 × 0.9756) / (0.8 × 0.9756 + 0.02 × 0.0244) ≈ 0.9994**
 
-| 관측 횟수 | 장애물 확률 |
+| 관측 횟수 | 점유 확률 |
 |---|---:|
 | 초기 상태 | 0.5000 |
 | 첫 번째 관측 | 0.9756 |
 | 두 번째 관측 | 0.9994 |
 
-동일한 위치에서 장애물이 반복적으로 관측되면 해당 Cell의 점유 확률은 점차 1에 가까워진다.
+위 계산은 동일한 센서 모델과 조건부 독립 관측을 가정한 예시이다.
 
-반대로 빈 공간을 나타내는 관측이 반복되면 점유 확률은 0에 가까워질 수 있다.
+동일한 위치에서 장애물이 반복적으로 관측되면 점유 확률이 증가하고, 반대로 빈 공간이라는 관측이 반복되면 점유 확률이 감소한다.
 
 ## 4. 지도 데이터 표현 방식
 
-### 4-1. 확률값 저장
+### 4-1. 확률값 표현
 
-각 Cell의 점유 확률을 실수 형태로 저장하는 방식이다.
+각 Cell의 점유 확률을 0부터 1 사이의 실수로 표현할 수 있다.
 
-```text
-0.0012    0.5000    0.9760
-0.0043    0.8321    0.9999
+```
+0.012    0.500    0.976
+0.043    0.832    0.999
 ```
 
-계산된 확률을 직접 확인할 수 있으므로 세부적인 디버깅에 유용하다.
-
-하지만 많은 Cell의 확률을 실수로 관리해야 하며, 반복적인 확률 연산에서는 매우 작은 값을 다루는 과정에서 수치적인 문제가 발생할 수 있다.
+확률을 직접 확인할 수 있지만 많은 Cell을 관리해야 하고 반복적인 확률 계산에서 수치적인 문제가 발생할 수 있다.
 
 ### 4-2. Log Space
 
-확률을 로그 공간에서 표현하면 곱셈 연산을 덧셈으로 바꿀 수 있어 매우 작은 확률을 반복적으로 계산할 때 발생하는 Underflow 문제를 완화할 수 있다.
+확률을 로그 공간에서 표현하면 곱셈을 덧셈으로 변환할 수 있다.
 
 Occupancy Grid에서는 점유 확률과 비점유 확률의 비율을 로그로 표현하는 Log Odds 방식도 사용된다.
 
@@ -169,256 +167,236 @@ Occupancy Grid에서는 점유 확률과 비점유 확률의 비율을 로그로
 | p가 1에 가까움 | 양의 큰 값 |
 | p가 0에 가까움 | 음의 큰 값 |
 
-확률값을 내부적으로 계산하는 방법과 최종적으로 지도에 표시하는 방법은 구분해야 한다.
+반복적인 관측에 대한 확률 갱신을 효율적으로 처리할 수 있다.
 
 ### 4-3. Integer 표현
 
-0부터 1 사이의 확률에 100을 곱하여 정수로 표현할 수 있다.
+점유 확률을 0부터 100 사이의 정수로 표현할 수 있다.
 
 **Occupancy Value ≈ Probability × 100**
 
-예를 들어 점유 확률이 0.976이라면 약 97 또는 98의 정수값으로 표현할 수 있다.
-
-실수 형태보다 데이터를 가볍게 관리할 수 있지만 확률의 정밀도는 감소한다.
+실수 형태보다 표현의 정밀도는 감소하지만 점유 정보를 정수값으로 관리할 수 있다.
 
 ### 4-4. Trinary 방식
 
-이번 실습에서는 지도 데이터를 Free, Occupied, Unknown의 세 가지 상태로 분류하는 Trinary 방식을 사용하였다.
+이번 실습에서는 Free, Occupied, Unknown의 세 가지 상태로 지도를 표현하는 Trinary 방식을 사용하였다.
 
-두 개의 Threshold를 설정하여 Cell의 점유 확률을 분류한다.
-
-```text
-0.0                                         1.0
- │                                           │
- ├──── Free ────┼──── Unknown ────┼─ Occupied ─┤
-                │                 │
-         free_thresh       occupied_thresh
+```
+0.0                                      1.0
+ ├── Free ──┼──── Unknown ────┼─ Occupied ─┤
+            │                 │
+     free_thresh       occupied_thresh
 ```
 
-| 조건 | 분류 | 저장 값 |
-|---|---|---:|
-| 점유 확률이 free_thresh보다 낮음 | Free | 0 |
-| 두 Threshold 사이에 존재 | Unknown | -1 |
-| 점유 확률이 occupied_thresh보다 높음 | Occupied | 100 |
+| 분류 | OccupancyGrid 값 |
+|---|---:|
+| Free | 0 |
+| Unknown | -1 |
+| Occupied | 100 |
 
-Trinary 방식은 확률값의 작은 변화에 따라 지도 분류가 계속 변경되는 것을 줄일 수 있다.
+두 개의 Threshold를 기준으로 각 Cell의 점유 여부를 분류한다.
 
-예를 들어 점유 확률이 0.86에서 0.87로 변경되더라도 두 값이 Occupied Threshold보다 높다면 동일한 장애물로 표현된다.
-
-또한 -1, 0, 100은 모두 int8 범위에 포함되므로 데이터를 효율적으로 표현할 수 있다.
-
-자율주행에서 중요한 것은 각 Cell의 소수점 단위 확률 자체보다 해당 공간을 이동할 수 있는지, 장애물이 존재하는지에 대한 판단이다.
+Navigation에서는 공간이 주행 가능한지 판단해야 하므로 이러한 방식으로 저장한 지도 정보를 활용할 수 있다.
 
 ## 5. 지도 파일 구조
 
-ROS 2에서 작성한 2D Occupancy Grid Map은 일반적으로 PGM 파일과 YAML 파일을 함께 사용하여 저장한다.
-
-```text
-map/
-├── world_map.pgm
-└── world_map.yaml
-```
+SLAM Toolbox를 이용하여 작성한 지도는 PGM 파일과 YAML 파일을 함께 사용하여 저장하였다.
 
 ### 5-1. PGM(Portable Graymap)
 
-PGM은 흑백 이미지를 저장하는 파일 형식이다.
+PGM은 흑백 이미지 데이터를 저장하는 파일 형식이다.
 
-Occupancy Grid Map의 Free, Occupied, Unknown 상태를 색상으로 표현한 실제 지도 이미지에 해당한다.
+Occupancy Grid Map의 Free, Occupied, Unknown 상태를 이미지의 색상으로 표현한다.
 
-- Free: 흰색
-- Occupied: 검은색
-- Unknown: 회색
+PGM 파일만으로는 이미지의 한 Pixel이 실제 공간에서 어느 정도의 거리를 의미하는지 알 수 없기 때문에 YAML 파일을 함께 사용한다.
 
-PGM 파일만으로는 이미지의 한 Pixel이 현실에서 어느 정도의 거리를 의미하는지 알 수 없다.
+### 5-2. YAML
 
-따라서 이미지의 해상도와 좌표 관계를 설명하는 YAML 파일이 함께 필요하다.
+YAML 파일은 지도 이미지의 해상도와 원점, 점유 상태 판단 기준 등을 정의한다.
 
-### 5-2. YAML 파일
-
-YAML 파일은 지도 이미지를 어떻게 해석해야 하는지 정의하는 설정 파일이다.
-
-실습에서 확인한 지도 설정을 기준으로 표현하면 다음과 같다.
+실제 저장된 [world_map.yaml](./map/world_map.yaml)의 내용은 다음과 같다.
 
 ```yaml
 image: world_map.pgm
 mode: trinary
-resolution: 0.05
-origin: [0.0, 0.0, 0.0]
+resolution: 0.050
+origin: [-0.943, -2.071, 0]
 negate: 0
 occupied_thresh: 0.65
 free_thresh: 0.196
 ```
 
-origin 값은 설명을 위한 예시이며 실제 값은 지도 작성 결과에 따라 달라진다.
-
 | Parameter | 역할 |
 |---|---|
-| `image` | 사용할 지도 이미지 파일 |
-| `mode` | 지도 데이터 해석 방식 |
-| `resolution` | 한 Pixel에 대응하는 실제 거리(m/pixel) |
-| `origin` | map Frame 기준 지도의 위치 및 방향 |
-| `negate` | 이미지 색상 해석의 반전 여부 |
-| `occupied_thresh` | 장애물 판단 기준 |
-| `free_thresh` | 빈 공간 판단 기준 |
+| image | 사용할 지도 이미지 파일 |
+| mode | 지도 데이터 해석 방식 |
+| resolution | 한 Pixel에 대응하는 실제 거리 |
+| origin | 지도 이미지의 원점 및 방향 |
+| negate | 이미지 색상 해석의 반전 여부 |
+| occupied_thresh | 장애물 판단 기준 |
+| free_thresh | 빈 공간 판단 기준 |
 
 ### 5-3. Resolution
 
-Resolution은 하나의 Cell이 실제 공간에서 어느 정도의 크기를 가지는지 나타낸다.
+Resolution은 지도상의 한 Pixel이 실제 공간에서 나타내는 거리이다.
 
-**resolution = 0.05m/pixel**
+**Resolution = 0.05m/pixel**
 
-위 설정은 지도상의 한 Pixel이 실제 공간에서 5cm에 해당한다는 의미이다.
+위 설정에서는 하나의 Pixel이 실제 공간의 5cm에 해당한다.
 
 **실제 거리 = Pixel 개수 × Resolution**
 
-예를 들어 지도상의 가로 길이가 200Pixel이고 Resolution이 0.05라면 실제 가로 길이는 10m이다.
+지도 해상도를 높이면 공간을 더욱 세밀하게 표현할 수 있지만 관리해야 하는 Cell 수가 증가한다.
 
 ### 5-4. Origin
 
-Origin은 지도 이미지의 좌측 하단을 map Frame의 어느 위치에 배치할지 정의한다.
+Origin은 지도 이미지의 좌측 하단이 map Frame에서 어느 위치와 방향을 가지는지 정의한다.
 
 **origin = [x, y, yaw]**
 
-- x: 지도 원점의 X축 위치
-- y: 지도 원점의 Y축 위치
-- yaw: 지도 좌표계의 회전 방향
-
-```text
+```
 Map Frame
 
 Y
 ↑
-│          ┌─────────────────┐
-│          │                 │
-│          │   Map Image     │
-│          │                 │
-│          ●─────────────────┘
-│       Map Origin
+│        ┌─────────────────┐
+│        │                 │
+│        │    Map Image    │
+│        │                 │
+│        ●─────────────────┘
+│     Map Origin
 │
-└──────────────────────────────→ X
+└────────────────────────────→ X
 ```
 
-Origin을 통해 PGM 이미지와 실제 ROS 2 좌표계 사이의 관계를 정의할 수 있다.
+Origin과 Resolution을 이용하면 지도 이미지의 Pixel 좌표와 실제 지도 좌표계 사이의 관계를 구할 수 있다.
 
 ## 6. SLAM Toolbox를 이용한 지도 작성 및 저장
 
-### 6-1. Gazebo 및 RViz2 실행
+### 6-1. Gazebo 및 SLAM 실행
 
 ```bash
 ros2 launch turtlebot3_gazebo turtlebot3_world.launch.py
 ```
 
 ```bash
-rviz2
-```
-
-RViz2에서 다음 Display를 설정한다.
-
-| Display | 설정 |
-|---|---|
-| Fixed Frame | `map` |
-| RobotModel | `/robot_description` |
-| LaserScan | `/scan` |
-| TF | 좌표계 관계 시각화 |
-| Map | `/map` |
-
-SLAM 실행 전에는 `map` Frame 및 `/map` Topic이 존재하지 않아 오류가 표시될 수 있다.
-
-SLAM Toolbox가 실행되면 해당 좌표계와 Topic이 생성된다.
-
-### 6-2. RViz2 설정 저장
-
-매번 RobotModel, LaserScan, TF, Map 등을 추가하는 불편함을 줄이기 위해 RViz2 설정을 저장한다.
-
-```text
-File → Save Config As
-```
-
-저장 위치 예시:
-
-```text
-~/.rviz2/slam.rviz
-```
-
-이후 다음 명령어를 사용하면 저장된 설정으로 RViz2를 실행할 수 있다.
-
-```bash
-rviz2 -d ~/.rviz2/slam.rviz
-```
-
-이 설정 파일은 이후 여러 프로그램을 한 번에 실행하는 Launch 파일에서도 사용된다.
-
-### 6-3. SLAM 실행
-
-```bash
 ros2 launch slam_toolbox online_async_launch.py
 ```
 
-기존에 작성한 장애물 회피 및 코너 탈출 알고리즘을 실행하여 로봇이 이동하면서 지도를 작성하도록 한다.
+RViz2를 실행하여 RobotModel, LaserScan, TF, Map을 추가한다.
 
-관측되지 않은 영역이 남아 있다면 Teleoperation을 통해 직접 이동할 수도 있다.
+| Display | 설정 |
+|---|---|
+| Fixed Frame | map |
+| RobotModel | /robot_description |
+| LaserScan | /scan |
+| Map | /map |
+| TF | 좌표계 관계 확인 |
+
+### 6-2. RViz2 설정 저장
+
+매번 RViz2를 실행할 때마다 Display를 추가하고 설정하는 불편함을 줄이기 위해 설정 파일을 저장한다.
+
+```
+File → Save Config As
+```
+
+이번에 작성한 Launch 파일에서는 다음 설정 파일을 사용한다.
+
+```
+~/.rviz2/example.rviz
+```
+
+저장한 설정으로 RViz2를 실행하는 명령어는 다음과 같다.
+
+```bash
+rviz2 -d ~/.rviz2/example.rviz
+```
+
+### 6-3. 로봇 주행
+
+이전 실습에서 구현한 `3_lidar` 패키지의 `simple_escape` Node를 사용하여 로봇이 장애물을 회피하며 이동하도록 한다.
+
+```bash
+ros2 run 3_lidar simple_escape
+```
+
+관측하지 못한 공간은 Teleoperation을 이용해 직접 이동하며 추가로 탐색할 수 있다.
 
 ```bash
 ros2 run turtlebot3_teleop teleop_keyboard
 ```
 
+기존 장애물 회피 알고리즘은 미탐색 영역을 판단하고 목적지를 설정하는 탐사 알고리즘이 아니므로 전체 공간의 탐색을 보장하지는 않는다.
+
 ### 6-4. 지도 저장
 
-Workspace 내부에 지도 관리용 디렉토리를 생성한다.
+Workspace에 지도 관리용 디렉토리를 생성한다.
 
 ```bash
 cd ~/robot_navigation/colcon_ws
 mkdir -p map
 ```
 
-작성된 지도는 `nav2_map_server` 패키지의 `map_saver_cli`를 이용하여 저장한다.
+작성한 지도는 `nav2_map_server` 패키지의 `map_saver_cli`를 이용해 저장한다.
 
 ```bash
 ros2 run nav2_map_server map_saver_cli -f ~/robot_navigation/colcon_ws/map/world_map
 ```
 
-`-f` 뒤에는 저장할 디렉토리뿐 아니라 지도 파일 이름까지 지정한다.
+`-f` 뒤에는 저장 경로와 파일 이름을 지정한다.
 
-실행 후 다음 두 파일이 생성되는지 확인한다.
+### 6-5. 실제 저장된 지도 파일
 
-```text
+```
 map/
 ├── world_map.pgm
-└── world_map.yaml
+├── world_map.yaml
+├── world_map_0.1.pgm
+├── world_map_0.1.yaml
+├── custom_world.pgm
+└── custom_world.yaml
+```
+
+| Map | Resolution | Origin |
+|---|---:|---|
+| [world_map](./map/world_map.yaml) | 0.05 | [-0.943, -2.071, 0] |
+| [world_map_0.1](./map/world_map_0.1.yaml) | 0.10 | [-0.971, -2.083, 0] |
+| [custom_world](./map/custom_world.yaml) | 0.05 | [-2.383, -2.378, 0] |
+
+세 지도 모두 Trinary 방식을 사용하며 점유 상태 판단 기준은 다음과 같다.
+
+```yaml
+mode: trinary
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
 ```
 
 ## 7. SLAM Toolbox의 지도 해상도 변경
 
-### 7-1. 원본 설정 파일 위치
+### 7-1. 원본 설정 파일
 
-SLAM Toolbox의 설정 파일은 ROS 2 Jazzy 설치 경로에 존재한다.
+SLAM Toolbox의 기본 설정은 다음 파일에서 관리한다.
 
-```text
+```
 /opt/ros/jazzy/share/slam_toolbox/config/mapper_params_online_async.yaml
 ```
 
-해당 파일에는 다음과 같은 SLAM 관련 설정이 포함되어 있다.
+해당 파일에는 지도 해상도, 좌표계, LaserScan Topic, Scan Matching, Loop Closure 등의 설정이 포함되어 있다.
 
-- map, odom, base Frame 설정
-- LaserScan Topic
-- 지도 해상도
-- LiDAR 측정 범위
-- Scan Matching 관련 설정
-- Loop Closure 관련 설정
-
-파일을 수정하기 전에 원본을 백업한다.
+실습 중 시스템 파일을 직접 수정하기 전에 원본 파일을 백업한다.
 
 ```bash
 cd /opt/ros/jazzy/share/slam_toolbox/config
 
 sudo cp mapper_params_online_async.yaml mapper_params_online_async.yaml.backup
-
 sudo nano mapper_params_online_async.yaml
 ```
 
-### 7-2. Resolution 변경 실습
+### 7-2. Resolution 변경
 
-기본 Resolution은 0.05이며, 실습에서는 이를 0.1과 0.01로 변경하였다.
+기본 Resolution인 0.05를 0.1과 0.01로 변경하여 지도 표현의 차이를 확인하였다.
 
 ```yaml
 resolution: 0.1
@@ -428,90 +406,62 @@ resolution: 0.1
 resolution: 0.01
 ```
 
-| Resolution | Cell 크기 | 동일 면적 기준 Cell 수 |
-|---|---|---:|
-| 0.10 | 10cm | 기본 대비 0.25배 |
-| 0.05 | 5cm | 기본값 |
-| 0.01 | 1cm | 기본 대비 25배 |
+동일한 10m × 10m 공간을 지도에 표현한다고 가정하면 다음과 같다.
 
-동일한 10m × 10m 공간을 표현한다고 가정하면 다음과 같다.
+| Resolution | Cell 크기 | 전체 Cell 개수 |
+|---|---:|---:|
+| 0.10 | 10cm | 10,000 |
+| 0.05 | 5cm | 40,000 |
+| 0.01 | 1cm | 1,000,000 |
 
-| Resolution | 지도 크기 | 전체 Cell 개수 |
-|---|---|---:|
-| 0.10 | 100 × 100 | 10,000 |
-| 0.05 | 200 × 200 | 40,000 |
-| 0.01 | 1,000 × 1,000 | 1,000,000 |
+**전체 Cell 수 = (가로 길이 / Resolution) × (세로 길이 / Resolution)**
 
-Resolution이 작아질수록 지도를 더욱 세밀하게 표현할 수 있지만 관리해야 하는 Cell 수가 크게 증가한다.
+Resolution을 0.05에서 0.01로 변경하면 한 변을 표현하는 Cell 수가 5배 증가하고 전체 Cell 수는 25배 증가한다.
 
-지도 해상도를 높인다고 해서 센서 자체의 측정 정확도까지 높아지는 것은 아니다.
+지도 해상도를 높이는 것만으로 센서의 측정 정확도가 향상되는 것은 아니므로 센서 성능과 연산량을 함께 고려해야 한다.
 
-실습에서는 일반적인 실내 주행에 적합한 0.05로 다시 복구하였다.
-
-```yaml
-resolution: 0.05
-```
+최종 Custom Config에서는 Resolution을 0.05로 설정하였다.
 
 ## 8. SLAM Cycle
 
 ### 8-1. Prediction과 Update
 
-Odometry를 통해 로봇이 얼마나 이동했는지 계산할 수 있지만, 이 값을 계속 누적하면 위치 추정의 불확실성이 증가한다.
+Prediction에서는 Odometry를 이용하여 로봇의 현재 위치를 예측한다.
 
-```text
+Prediction만 반복할 경우 이동 과정에서 발생하는 오차가 누적되므로 실제 로봇의 위치에 대한 불확실성이 증가할 수 있다.
+
+```
 Initial Pose
      ↓
 Odometry Prediction
      ↓
 Uncertainty 증가
      ↓
-Scan-to-Map Matching
+Scan Matching
      ↓
-Pose Update
+Pose Correction
      ↓
 Uncertainty 감소
 ```
 
-Prediction에서는 Encoder, IMU 또는 LiDAR Odometry 등을 이용하여 현재 Pose를 예측한다.
+Update에서는 현재 센서 측정값과 기존 지도 정보를 비교하여 예측한 위치를 보정한다.
 
-Update에서는 실제 센서 관측값과 지도 정보를 비교하여 예측된 위치를 보정한다.
+### 8-2. Prediction과 Optimization의 주기
 
-### 8-2. Uncertainty
+Odometry를 이용한 위치 예측과 Scan Matching을 이용한 위치 보정은 서로 다른 주기로 수행될 수 있다.
 
-로봇의 위치 및 방향을 정확하게 알지 못하는 정도를 Uncertainty라고 한다.
-
-Prediction만 반복하면 이동 과정에서 발생하는 오차가 누적되어 불확실성이 커질 수 있다.
-
-```text
-Initial Pose       Prediction 1       Prediction 2
-
-    (●)              (  ●  )           (     ●     )
-
- 불확실성 작음                         불확실성 증가
-```
-
-위치뿐 아니라 로봇이 바라보는 방향에 대한 불확실성도 증가할 수 있다.
-
-### 8-3. Prediction과 Optimization의 실행 주기
-
-Prediction과 Optimization을 반드시 동일한 주기로 수행할 필요는 없다.
-
-| 구분 | 특징 | 강의에서 설명한 주기 예시 |
+| 구분 | 역할 | 특징 |
 |---|---|---|
-| Prediction | Odometry 기반 위치 예측 | 약 30Hz 이상도 가능 |
-| Optimization | 센서와 지도 정합 및 위치 보정 | 약 1~10Hz |
+| Prediction | 현재 위치 예측 | 비교적 높은 주기로 수행 가능 |
+| Optimization | 위치 및 지도 정보 보정 | 상대적으로 많은 연산 필요 |
 
-Scan Matching 및 Optimization은 단순한 Odometry 계산보다 많은 연산을 필요로 한다.
+Odometry는 로봇의 움직임을 지속적으로 추정하고 SLAM은 환경 관측 정보를 이용하여 누적된 위치 오차를 보정한다.
 
-따라서 로봇의 위치는 빠른 주기로 예측하고, 지도와의 비교를 통한 보정은 상대적으로 낮은 주기로 수행할 수 있다.
+### 8-3. Localization과 Mapping
 
-RViz2에서 로봇이 이동하는 도중 위치가 순간적으로 수정되는 모습은 이러한 보정 과정과 관련된다.
+SLAM의 기본적인 처리 흐름은 다음과 같다.
 
-### 8-4. Localization과 Mapping의 수행 순서
-
-SLAM의 기본 Cycle을 이해하기 위한 개념적인 순서는 다음과 같다.
-
-```text
+```
 Previous Pose & Map
          ↓
 Odometry Prediction
@@ -520,45 +470,41 @@ Predicted Pose
          ↓
 Scan-to-Map Matching
          ↓
-Pose Update / Optimization
-         ↓
-Corrected Pose
+Pose Correction
          ↓
 Mapping
          ↓
-Updated Map
+Updated Pose & Map
          ↓
 Next Cycle
 ```
 
-위치 보정 이전에 현재 센서 데이터를 지도에 반영하면 잘못된 위치를 기준으로 지도까지 작성될 수 있다.
+잘못된 로봇 위치를 기준으로 새로운 센서 데이터를 지도에 반영하면 지도가 왜곡될 수 있다.
 
-이후 잘못 작성된 지도를 이용하여 위치를 보정하려고 하면 같은 오차가 반복적으로 반영될 수 있다.
+따라서 위치를 보정하고 해당 위치를 기준으로 환경 정보를 지도에 반영하는 과정이 중요하다.
 
-따라서 기존 지도와 관측값을 이용하여 위치를 보정한 뒤, 보정된 위치를 기준으로 새로운 관측 정보를 지도에 반영하는 흐름이 중요하다.
+실제 Graph-based SLAM에서는 이전에 계산한 Pose까지 다시 최적화하여 지도 전체의 오차를 줄이기도 한다.
 
-실제 SLAM 구현에서는 위치와 지도를 공동으로 최적화하거나 이전 Pose까지 다시 보정하기도 한다.
-
-## 9. Nav2 및 AMCL 실습
+## 9. Nav2 및 AMCL을 이용한 Localization
 
 ### 9-1. SLAM과 AMCL
 
-SLAM을 이용하여 주변 환경의 지도를 작성한 이후에는 저장된 지도를 이용하여 로봇의 위치를 추정할 수 있다.
+SLAM을 이용하여 환경의 지도를 작성한 이후에는 저장된 지도를 이용해 로봇의 위치를 추정할 수 있다.
 
 | 구분 | SLAM | AMCL |
 |---|---|---|
-| 지도 작성 | O | X |
-| 위치 추정 | O | O |
 | 지도 | 작성 및 갱신 | 기존 지도 사용 |
-| 주요 목적 | 미지 환경의 지도 작성 | 알려진 환경에서 위치 추정 |
+| 위치 추정 | O | O |
+| 지도 작성 | O | X |
+| 주요 목적 | 미지 환경의 지도 작성 및 위치 추정 | 알려진 환경에서의 위치 추정 |
 
-AMCL은 이전 강의에서 학습한 Particle Filter를 이용한 Localization 방식이다.
+AMCL은 이전 강의에서 학습한 Particle Filter를 이용하여 지도상에서 로봇의 위치를 추정한다.
 
 ### 9-2. Nav2 Bringup
 
-Bringup은 시스템을 실행하고 필요한 초기 설정 및 구성 요소를 준비하여 사용 가능한 상태로 만드는 과정을 의미한다.
+Bringup은 시스템 실행에 필요한 Node와 초기 설정 등을 구성하는 과정이다.
 
-Gazebo를 실행한 뒤 저장된 지도를 이용하여 Nav2를 실행한다.
+저장된 지도 정보를 이용하여 Nav2를 실행할 수 있다.
 
 ```bash
 ros2 launch nav2_bringup bringup_launch.py \
@@ -566,175 +512,192 @@ ros2 launch nav2_bringup bringup_launch.py \
     use_sim_time:=true
 ```
 
-- `map`: 저장된 지도 YAML 파일의 경로
-- `use_sim_time`: Gazebo의 시뮬레이션 시간 사용 여부
+지도 파일을 지정할 때 PGM 이미지가 아닌 YAML 파일의 경로를 사용한다.
 
-지도 파일을 지정할 때 PGM 이미지가 아닌 YAML 파일을 지정해야 한다.
+`use_sim_time`은 Gazebo의 시뮬레이션 시간을 사용하기 위한 설정이다.
 
-### 9-3. QoS Durability 문제
+### 9-3. QoS Durability
 
-Nav2를 먼저 실행하고 이후 RViz2를 실행하면 `/map` Topic이 존재함에도 지도가 표시되지 않는 문제가 발생할 수 있다.
+Nav2를 먼저 실행하고 RViz2를 나중에 실행하면 `/map` Topic이 존재하더라도 지도가 표시되지 않을 수 있다.
 
 ```bash
-ros2 topic list
 ros2 topic info /map -v
 ```
 
-Map Server가 먼저 지도를 발행한 뒤 RViz2가 뒤늦게 구독을 시작하는 경우, RViz2의 Durability 설정에 따라 기존 데이터를 받지 못할 수 있다.
+Publisher와 Subscriber의 Durability 설정을 확인한다.
 
 | Durability | 특징 |
 |---|---|
-| Volatile | 구독 이전에 발행된 데이터는 기본적으로 전달받지 않음 |
-| Transient Local | Publisher가 보존한 기존 데이터를 늦게 연결된 Subscriber에도 전달 가능 |
+| Volatile | 구독 이전에 발행된 데이터를 일반적으로 전달받지 않음 |
+| Transient Local | Publisher가 보존한 데이터를 늦게 연결된 Subscriber에도 전달 가능 |
 
-RViz2의 Map Display에서 Durability Policy를 변경한다.
+RViz2의 Map Display에서 Durability Policy를 Transient Local로 설정하면 이에 대응하는 Publisher로부터 기존 지도 데이터를 전달받을 수 있다.
 
-```text
-Map
- └── Topic
-      └── Durability Policy
-           └── Transient Local
-```
-
-Map Server의 Durability 설정을 확인하고 RViz2도 이에 맞춰주면 늦게 실행한 경우에도 저장된 지도 데이터를 받아올 수 있다.
-
-Topic과 Message Type이 일치한다고 해서 반드시 데이터가 정상적으로 전달되는 것은 아니며 QoS도 함께 확인해야 한다.
+Topic 이름과 Message Type뿐 아니라 QoS의 호환 여부도 확인해야 한다.
 
 ### 9-4. Initial Pose 설정
 
-AMCL을 이용한 실습에서는 로봇의 초기 위치 및 방향을 설정해야 한다.
+AMCL을 실행한 뒤 RViz2에서 로봇의 초기 위치와 방향을 설정한다.
 
-초기 위치가 설정되지 않은 경우 AMCL이 Pose 설정을 요청하고, RViz2에서 map Frame과 관련된 Transform 오류가 발생할 수 있다.
-
-```text
+```
 RViz2 → 2D Pose Estimate
 ```
 
-또는 키보드의 P를 이용하여 초기 위치를 설정할 수 있다.
+화살표의 시작점은 로봇의 초기 위치이며 화살표 방향은 로봇의 초기 Orientation에 해당한다.
 
-화살표의 시작점은 로봇의 초기 위치, 화살표의 방향은 로봇의 초기 Orientation에 해당한다.
+실제 Gazebo 환경에서 로봇이 존재하는 위치와 최대한 일치하도록 설정한다.
 
-초기 위치뿐 아니라 방향도 실제 Gazebo 환경과 최대한 일치하도록 설정해야 한다.
+### 9-5. Particle Cloud
 
-### 9-5. Particle Cloud 시각화
-
-RViz2에 다음 Display를 추가한다.
+RViz2에서 AMCL의 위치 가설과 추정 결과를 확인한다.
 
 | Display | Topic |
 |---|---|
-| ParticleCloud | `/particle_cloud` |
-| PoseWithCovariance | `/amcl_pose` |
+| ParticleCloud | /particle_cloud |
+| PoseWithCovariance | /amcl_pose |
 
-ParticleCloud가 표시되지 않는 경우 Reliability Policy를 Best Effort로 변경하고 실제 Publisher의 QoS와 비교한다.
+Particle은 위치뿐 아니라 방향도 포함하는 로봇 Pose의 가설이다.
 
-Particle은 단순히 위치만 나타내는 점이 아니라 위치와 방향을 포함하는 Pose 가설이기 때문에 화살표 형태로 시각화된다.
+로봇이 이동하면서 새로운 센서 관측값을 얻으면 Particle의 가중치와 분포가 변경된다.
 
-로봇이 이동하면서 센서 데이터를 얻으면 Particle의 분포가 변화하고, 위치를 구분할 수 있는 관측이 충분한 경우 특정 Pose 주변으로 수렴한다.
+ParticleCloud가 표시되지 않을 경우 해당 Topic의 Reliability 설정도 확인한다.
 
-## 10. SLAM 및 Localization 실패 원인
+## 10. SLAM 및 Localization의 한계
 
 ### 10-1. 대칭적인 환경
 
-서로 다른 위치에서도 유사한 LiDAR Scan이 측정되는 환경에서는 로봇이 자신의 위치를 정확하게 구분하기 어렵다.
+서로 다른 위치에서도 유사한 LiDAR Scan이 측정되는 경우 로봇의 위치를 구분하기 어렵다.
 
-```text
-┌─────────┐           ┌─────────┐
-│         │           │         │
-│ Robot A │           │ Pose B  │
-│         │           │         │
-└─────────┘           └─────────┘
+```
+┌──────────┐       ┌──────────┐
+│          │       │          │
+│ Robot A  │       │ Pose B   │
+│          │       │          │
+└──────────┘       └──────────┘
 
- 실제 위치              잘못된 위치 가설
+ 실제 위치           잘못된 위치 가설
 ```
 
-Particle Filter는 여러 위치 가설을 유지할 수 있지만 대칭성이 높은 환경에서는 잘못된 위치 가설에 수렴할 수 있다.
+TurtleBot3 World와 같이 대칭성이 높은 환경에서는 초기 위치를 잘못 설정했을 때 AMCL이 잘못된 위치로 수렴할 수 있다.
 
-실습에서는 TurtleBot3 World에서 초기 위치를 실제 위치와 반대되는 영역으로 설정하여 Localization 실패가 발생하는 경우를 확인하였다.
-
-대칭성이 비교적 낮은 DQN Stage 4 환경에서는 로봇이 이동하며 새로운 정보를 얻은 뒤 올바른 위치로 보정되는 경우도 확인하였다.
+대칭성이 상대적으로 낮은 DQN Stage 4 환경에서도 Localization을 실습하였다.
 
 ```bash
 ros2 launch turtlebot3_gazebo turtlebot3_dqn_stage4.launch.py
 ```
 
-대칭 구조에 대한 대응 방법은 다음과 같다.
-
-- 정확한 초기 Pose 설정
-- 서로 구분할 수 있는 Landmark 활용
-- 다양한 위치에서 환경 관측
-- 대칭성이 낮은 주행 환경 구성
+대칭성이 낮은 환경에서는 로봇이 이동하면서 서로 다른 환경 정보를 얻을 수 있으므로 위치 가설을 구분하기 상대적으로 쉽다.
 
 ### 10-2. 고속 주행 및 회전
 
-로봇이 너무 빠르게 이동하거나 회전하면 위치 예측 과정에서 발생하는 오차를 보정하기 어려워질 수 있다.
+로봇의 이동 속도와 회전 속도가 커지면 연속된 LiDAR Scan 사이의 위치 변화도 커진다.
 
-두 Scan 사이의 위치 변화가 커지면서 Scan Matching에 필요한 환경 정보의 중첩 영역도 감소할 수 있다.
+두 Scan의 중첩 영역이 감소하거나 위치 예측 오차가 커지면 Scan Matching이 불안정해질 수 있다.
 
-실습에서는 강사님이 제공한 `random_motion.py`를 사용하여 로봇의 이동 및 회전 속도를 불규칙하게 변경하였다.
-
-```text
-Random Linear / Angular Velocity
-                 ↓
+```
 빠른 이동 및 회전
-                 ↓
+        ↓
+Scan 사이의 위치 변화 증가
+        ↓
 Scan Matching 불안정
-                 ↓
+        ↓
 Localization Error
-                 ↓
+        ↓
 Map Distortion
 ```
 
-고속으로 주행하는 것 자체가 항상 좋은 성능을 의미하지 않으며, 센서의 측정 주기와 SLAM의 처리 성능을 고려하여 적절한 속도를 설정해야 한다.
+로봇의 주행 속도를 설정할 때에는 센서의 측정 주기와 SLAM의 처리 성능도 고려해야 한다.
 
-## 11. 5_slam 패키지와 LiDAR Noise 실습
+### 10-3. 센서 Noise
 
-### 11-1. 패키지 구성
+LiDAR의 측정 오차가 증가하면 동일한 환경을 관측하더라도 서로 다른 Scan 결과가 생성될 수 있다.
 
-5번 SLAM 패키지에서는 Random Motion 실습과 SLAM 실행을 위한 Launch 파일을 관리한다.
+Gazebo에서는 센서 모델의 Noise 설정을 직접 변경하여 이러한 상황을 실험할 수 있다.
 
-```text
+## 11. 5_slam 패키지
+
+[5_slam 패키지](./5_slam/)
+
+SLAM 실행 환경을 구성하고 Random Motion 및 센서 Noise가 지도 작성에 미치는 영향을 확인하기 위한 패키지이다.
+
+### 11-1. 패키지 구조
+
+```
 5_slam/
 ├── 5_slam/
 │   ├── __init__.py
 │   └── random_motion.py
 ├── launch/
 │   └── my_slam.launch.py
+├── resource/
 ├── package.xml
 ├── setup.cfg
 └── setup.py
 ```
 
-`random_motion.py`는 로봇의 속도 명령을 불규칙하게 발생시켜 고속 주행과 회전이 SLAM에 미치는 영향을 확인하는 데 사용한다.
+### 11-2. random_motion.py
 
-### 11-2. LiDAR Noise 설정 파일의 원본 경로
+[random_motion.py](./5_slam/5_slam/random_motion.py)는 일정한 선속도로 전진하면서 각속도를 불규칙하게 변경하는 Node이다.
 
-Gazebo에서 사용하는 로봇의 물리 모델과 센서 설정은 SDF 파일에 정의되어 있다.
+```python
+self.pub = self.create_publisher(
+    TwistStamped,
+    '/cmd_vel',
+    10
+)
 
-```text
+self.timer = self.create_timer(0.2, self.update)
+```
+
+```python
+def update(self):
+    msg = TwistStamped()
+
+    msg.twist.linear.x = 0.3
+    msg.twist.angular.z = random.uniform(-2.5, 1.8)
+
+    self.pub.publish(msg)
+```
+
+| 항목 | 설정값 |
+|---|---|
+| 선속도 | 0.3m/s |
+| 각속도 | -2.5 ~ 1.8rad/s |
+| Timer | 0.2초 |
+| 발행 주기 | 5Hz |
+| Topic | /cmd_vel |
+| Message Type | TwistStamped |
+
+선속도는 고정되어 있으며 각속도만 무작위로 변경된다.
+
+일정하게 이동하는 상황보다 불규칙한 회전이 발생하는 환경에서 SLAM의 위치 추정 및 정합 성능이 어떻게 달라지는지 확인하기 위한 코드이다.
+
+```bash
+ros2 run 5_slam random_motion
+```
+
+Random Motion 실습 시 기존 장애물 회피 Node나 Teleop 등 다른 `/cmd_vel` Publisher의 실행 여부를 확인해야 한다.
+
+### 11-3. LiDAR Noise 변경
+
+**수정한 원본 파일 경로**
+
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
 ```
 
-이 파일에는 로봇의 구조, 물리적 특성, 센서 및 구동 시스템에 관한 설정이 포함되어 있다.
+`model.sdf`는 Gazebo에서 사용하는 TurtleBot3 Burger의 물리적 구조와 센서 설정 등을 정의한다.
 
-LiDAR Noise를 변경하기 위해 `model.sdf` 파일의 GPU LiDAR 센서 설정에서 `stddev` 항목을 수정하였다.
+LiDAR 센서의 Noise를 변경하기 위해 GPU LiDAR 설정 부분의 `stddev` 항목을 수정하였다.
 
-### 11-3. 원본 파일 백업
+먼저 원본 파일을 백업한다.
 
 ```bash
 cd /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger
 
 sudo cp model.sdf model.sdf.backup
-```
-
-```bash
 sudo nano model.sdf
 ```
-
-시스템에 설치된 파일을 직접 수정하는 실습이므로 반드시 원본 파일을 백업해 두어야 한다.
-
-### 11-4. Standard Deviation 변경
-
-LiDAR 센서의 Noise 설정에서 표준편차를 변경하였다.
 
 기존 설정:
 
@@ -742,166 +705,143 @@ LiDAR 센서의 Noise 설정에서 표준편차를 변경하였다.
 <stddev>0.01</stddev>
 ```
 
-변경 설정:
+실험을 위한 변경 설정:
 
 ```xml
 <stddev>0.3</stddev>
 ```
 
-| 구분 | 기존 설정 | 변경 설정 |
+| 설정 | 기존 | 변경 |
 |---|---:|---:|
 | Standard Deviation | 0.01 | 0.3 |
-| 센서 Noise | 비교적 작음 | 매우 크게 증가 |
-| LaserScan | 비교적 안정적 | 측정점 분산 증가 |
-| Mapping | 비교적 안정적 | 지도 왜곡 발생 가능 |
+| 센서 Noise | 비교적 작음 | 크게 증가 |
 
-표준편차가 증가하면 실제 환경과 센서 측정값 사이의 오차가 커진다.
+Standard Deviation이 증가하면 LiDAR 측정값의 분산도 증가한다.
 
-LiDAR Scan에 Noise가 많이 포함되면 Scan Matching의 정확도가 감소하고, 결과적으로 Localization과 Mapping 모두에 영향을 미친다.
+Noise가 포함된 Scan을 사용하면 Scan Matching과 지도 작성의 정확도가 감소할 수 있다.
 
-Gazebo가 단순히 이상적인 센서값만 생성하는 것이 아니라 실제 센서에서 발생하는 Noise와 물리적 특성까지 모방할 수 있다는 점을 확인하였다.
-
-### 11-5. 원본 파일 복구
-
-실험이 끝난 이후 다음과 같이 백업 파일을 이용하여 원본 설정을 복구한다.
+실험 이후에는 원래 설정으로 복구한다.
 
 ```bash
 sudo cp model.sdf.backup model.sdf
 ```
 
-## 12. my_slam.launch.py
+최종 `8_custom_config`에 저장된 모델의 LiDAR Standard Deviation은 0.01이다.
 
-### 12-1. Launch 파일을 구성한 이유
+### 11-4. my_slam.launch.py
 
-SLAM을 수행하려면 Gazebo, RViz2, SLAM Toolbox 및 주행 Node 등을 각각 실행해야 한다.
+[my_slam.launch.py](./5_slam/launch/my_slam.launch.py)는 SLAM을 수행하기 위해 필요한 프로그램들을 하나의 명령어로 실행하도록 구성한 Launch 파일이다.
 
-이를 하나의 Launch 파일에서 관리하도록 구성하였다.
-
-```text
+```
 my_slam.launch.py
- ├── TurtleBot3 모델 설정
- ├── Gazebo World 실행
- ├── SLAM Toolbox 실행
- ├── RViz2 실행
- └── 장애물 회피 주행 Node 실행
+├── TurtleBot3 모델 설정
+├── Gazebo World 실행
+├── SLAM Toolbox 실행
+├── RViz2 실행
+└── 장애물 회피 Node 실행
 ```
 
-### 12-2. 외부 Launch 파일의 원본 경로
+참조하는 기존 Launch 파일의 원본 경로는 다음과 같다.
 
-Gazebo World 실행에 사용하는 파일:
+**Gazebo World Launch**
 
-```text
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
 ```
 
-SLAM Toolbox 실행에 사용하는 파일:
+**SLAM Toolbox Launch**
 
-```text
+```
 /opt/ros/jazzy/share/slam_toolbox/launch/online_async_launch.py
 ```
 
-RViz2 설정 파일:
+**RViz2 설정**
 
-```text
-~/.rviz2/slam.rviz
+```
+~/.rviz2/example.rviz
 ```
 
-RViz2 설정 파일명은 직접 저장한 파일명에 맞게 변경한다.
-
-### 12-3. Launch 구성 요소
+### 11-5. Launch 파일의 주요 구성 요소
 
 | 구성 요소 | 역할 |
 |---|---|
-| `SetEnvironmentVariable` | TurtleBot3 모델과 같은 환경 변수 설정 |
-| `IncludeLaunchDescription` | 다른 Launch 파일을 현재 Launch에 포함 |
-| `PythonLaunchDescriptionSource` | Python Launch 파일 지정 |
-| `ExecuteProcess` | 터미널 명령어 실행 |
-| `LaunchDescription` | 실행할 Action들을 반환 |
+| SetEnvironmentVariable | TurtleBot3 모델 환경 변수 설정 |
+| FindPackageShare | ROS 2 패키지의 Share 경로 탐색 |
+| PathJoinSubstitution | 패키지 경로와 파일 경로 연결 |
+| IncludeLaunchDescription | 다른 Launch 파일 포함 |
+| PythonLaunchDescriptionSource | Python Launch 파일 지정 |
+| ExecuteProcess | 외부 프로세스 실행 |
+| LaunchDescription | 실행할 Action들을 구성 |
 
-TurtleBot3 모델을 Launch 파일 내부에서 설정하면 다른 컴퓨터에서도 동일한 모델을 사용하도록 지정할 수 있다.
+TurtleBot3 모델을 Launch 내부에서 설정한다.
 
 ```python
-SetEnvironmentVariable(
+set_model = SetEnvironmentVariable(
     name='TURTLEBOT3_MODEL',
     value='burger'
 )
 ```
 
-### 12-4. get_package_share_directory()
-
-ROS 2에서 특정 패키지의 설치 위치를 찾기 위해 사용한다.
-
-```python
-from ament_index_python.packages import get_package_share_directory
-
-gazebo_dir = get_package_share_directory(
-    'turtlebot3_gazebo'
-)
-```
-
-시스템에 설치된 TurtleBot3 Gazebo 패키지의 경우 실습 환경에서는 다음 경로를 얻을 수 있다.
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo
-```
-
-직접 개발하여 빌드한 패키지라면 Workspace의 install 디렉토리 아래에 있는 패키지 경로를 반환한다.
-
-### 12-5. os.path.join()
-
-여러 디렉토리 및 파일 이름을 하나의 경로로 연결하기 위해 사용한다.
-
-```python
-import os
-
-world_launch = os.path.join(
-    gazebo_dir,
-    'launch',
-    'turtlebot3_world.launch.py'
-)
-```
-
-위 코드는 Gazebo 패키지의 설치 경로에 `launch/turtlebot3_world.launch.py`를 연결한다.
-
-파일의 전체 경로를 직접 작성하지 않고 패키지 위치를 기준으로 필요한 파일을 찾을 수 있다는 장점이 있다.
-
-### 12-6. IncludeLaunchDescription
-
-기존 Launch 파일을 현재 Launch 파일에 포함할 수 있다.
+Gazebo 실행을 위해 기존 TurtleBot3 Launch 파일을 포함한다.
 
 ```python
 gazebo = IncludeLaunchDescription(
     PythonLaunchDescriptionSource(
-        os.path.join(
-            get_package_share_directory('turtlebot3_gazebo'),
+        PathJoinSubstitution([
+            FindPackageShare('turtlebot3_gazebo'),
             'launch',
             'turtlebot3_world.launch.py'
-        )
+        ])
     )
 )
 ```
 
-SLAM Toolbox도 동일한 방식으로 포함한다.
+SLAM Toolbox도 동일한 방식으로 실행한다.
 
 ```python
-slam = IncludeLaunchDescription(
+slam_toolbox = IncludeLaunchDescription(
     PythonLaunchDescriptionSource(
-        os.path.join(
-            get_package_share_directory('slam_toolbox'),
+        PathJoinSubstitution([
+            FindPackageShare('slam_toolbox'),
             'launch',
             'online_async_launch.py'
-        )
+        ])
     )
 )
 ```
 
-RViz2 및 주행 Node는 `ExecuteProcess`를 이용하여 실행하도록 구성하였다.
+RViz2는 저장한 설정 파일을 사용하도록 구성하였다.
 
-### 12-7. setup.py 등록
+```python
+rviz = ExecuteProcess(
+    cmd=[
+        'rviz2',
+        '-d',
+        os.path.expanduser('~/.rviz2/example.rviz')
+    ],
+    output='screen'
+)
+```
 
-Launch 파일은 Python 파일이지만 `ros2 run`으로 실행하는 Node와는 다르다.
+장애물 회피 Node는 별도의 GNOME Terminal에서 실행하도록 구성하였다.
 
-따라서 `entry_points`가 아니라 `data_files`에 등록해야 한다.
+마지막으로 실행할 Action들을 `LaunchDescription`에 포함한다.
+
+```python
+return LaunchDescription([
+    set_model,
+    gazebo,
+    slam_toolbox,
+    rviz,
+    navigate,
+])
+```
+
+LaunchDescription에 Action을 나열한다고 해서 각 프로세스의 초기화가 반드시 순차적으로 완료되는 것은 아니다.
+
+### 11-6. setup.py
+
+[setup.py](./5_slam/setup.py)에는 Launch 파일을 설치 대상으로 등록한다.
 
 ```python
 (
@@ -910,98 +850,102 @@ Launch 파일은 Python 파일이지만 `ros2 run`으로 실행하는 Node와는
 ),
 ```
 
-등록한 파일은 빌드 과정에서 해당 패키지의 설치 디렉토리로 복사된다.
+Python Node인 `random_motion.py`는 `console_scripts`에 등록하여 실행할 수 있도록 구성하였다.
+
+Launch 파일은 `generate_launch_description()`을 사용하고 `ros2 launch`로 실행하므로 일반 Python Node와 등록 방식이 다르다.
+
+현재 `setup.py`에는 `my_slam.launch`에 대한 불필요한 Entry Point도 남아 있다. 해당 Launch 파일을 실행하는 데에는 `data_files` 등록만 필요하다.
+
+### 11-7. 빌드 및 실행
 
 ```bash
 cd ~/robot_navigation/colcon_ws
 
 colcon build --packages-select 5_slam
 source install/setup.bash
+```
 
+```bash
 ros2 launch 5_slam my_slam.launch.py
 ```
 
-## 13. SLAM Front-end와 Back-end
+## 12. SLAM Front-end와 Back-end
 
-SLAM에서는 센서 측정값을 처리하여 로봇의 상태와 관측 관계를 추정하는 Front-end와, 추정된 정보를 최적화하는 Back-end가 존재한다.
+SLAM은 센서 측정값을 처리하는 Front-end와 상태 및 제약 관계를 최적화하는 Back-end로 구분할 수 있다.
 
-```text
+```
 Sensor Data
      ↓
 Front-end
- ├── Feature Extraction
- ├── Scan Matching
- ├── Relative Motion Estimation
- └── Constraint 생성
+├── Feature Extraction
+├── Scan Matching
+├── Relative Motion Estimation
+└── Constraint 생성
      ↓
 Back-end
- ├── Graph Optimization
- └── 누적 오차 보정
+├── Graph Optimization
+└── 누적 오차 보정
      ↓
 Optimized Pose & Map
 ```
 
-### 13-1. Front-end
+### 12-1. Front-end
 
-Front-end에서는 LiDAR, Camera, Encoder 등의 센서 데이터를 처리하여 로봇의 움직임과 주변 환경의 관측 정보를 추정한다.
+LiDAR, Camera, Encoder 등의 센서 데이터를 처리하여 로봇의 상대적인 움직임과 주변 환경의 관측 관계를 추정한다.
 
-이전 강의에서 학습한 ICP와 같은 Scan Matching 알고리즘도 Front-end에 활용될 수 있다.
+이전에 학습한 ICP와 같은 Scan Matching 알고리즘도 Front-end에 활용될 수 있다.
 
-### 13-2. Back-end
+### 12-2. Back-end
 
-Back-end에서는 Front-end를 통해 얻은 위치 및 관측 관계를 바탕으로 전체적인 오차를 줄이는 Optimization을 수행한다.
+Front-end를 통해 얻은 상태와 제약 관계를 이용하여 전체적인 오차를 줄이는 Optimization을 수행한다.
 
-현재 위치만 수정하는 것이 아니라 이전에 추정한 로봇의 Pose 및 지도 정보도 함께 보정할 수 있다.
+현재 로봇의 위치뿐 아니라 이전에 추정한 Pose까지 함께 보정할 수 있다.
 
-## 14. Factor Graph
+## 13. Factor Graph와 Loop Closure
 
-Factor Graph는 SLAM 문제에서 추정해야 하는 상태와 상태 사이의 제약 관계를 그래프로 나타내는 방법이다.
+### 13-1. Factor Graph
 
-- State: 로봇의 Pose 또는 Landmark의 위치
-- Factor: 이동 및 센서 관측 등 상태 사이의 제약 관계
+Factor Graph는 추정해야 하는 상태와 상태 사이의 제약 관계를 그래프로 표현하는 방법이다.
 
-```text
-       Landmark A             Landmark B
-          ●                       ●
-         / \                     / \
-        /   \                   /   \
-      P0 ─── P1 ─────── P2 ─── P3 ─── P4
 ```
-
-위 그림은 Factor Graph의 상태 및 제약 관계를 단순화하여 나타낸 것이다.
+P0 ── [f01] ── P1 ── [f12] ── P2
+                │               │
+             [f1L]           [f2L]
+                │               │
+                └────── L ──────┘
+```
 
 | 구성 | 의미 |
 |---|---|
-| P0 ~ P4 | 시간에 따른 로봇의 Pose |
-| Landmark | 환경 내에서 관측한 특징 |
-| Motion Constraint | 로봇 Pose 사이의 상대 이동 관계 |
-| Observation Constraint | 로봇과 Landmark 사이의 관측 관계 |
+| P0, P1, P2 | 로봇의 Pose |
+| L | Landmark |
+| f01, f12 | Pose 사이의 이동 제약 |
+| f1L, f2L | Landmark 관측 제약 |
 
-로봇이 이동하면서 새로운 Pose와 관측 관계가 추가되고, Back-end에서는 이러한 관계들이 최대한 일치하도록 상태를 최적화한다.
+로봇이 이동하면서 새로운 Pose와 관측 관계가 추가된다.
 
-## 15. Loop Closure
+Back-end에서는 각 제약 관계가 최대한 일치하도록 전체 상태를 최적화한다.
 
-로봇이 장시간 이동하면 Odometry와 Scan Matching에서 발생한 오차가 누적될 수 있다.
+### 13-2. Loop Closure
 
-동일한 장소를 다시 방문하더라도 추정된 위치는 이전에 방문했던 위치와 정확히 일치하지 않을 수 있다.
+로봇이 장시간 이동하면 Odometry와 Scan Matching에서 발생한 오차가 누적된다.
 
-```text
+이전에 방문했던 장소로 돌아오더라도 추정된 위치는 처음 위치와 일치하지 않을 수 있다.
+
+```
 Before Loop Closure
 
 P0 ─────────── P1
-│               │
-│               │
-P4'             P2
-         P3 ────┘
+                │
+                │
+P4' ─── P3 ─── P2
 
-P4'는 실제로 P0와 동일한 위치
+P4'의 실제 위치는 P0와 동일
 ```
 
-이전에 방문했던 장소를 다시 관측하고 동일한 장소라는 사실을 인식하면 두 Pose 사이에 새로운 제약 관계를 추가할 수 있다.
+같은 장소를 다시 방문했다는 사실을 인식하면 이전 Pose와 현재 Pose 사이에 새로운 제약 관계를 추가할 수 있다.
 
-이 제약을 바탕으로 Back-end Optimization을 수행하여 전체 경로의 누적 오차를 보정한다.
-
-```text
+```
 Revisit Previous Place
           ↓
 Loop Detection
@@ -1013,101 +957,77 @@ Graph Optimization
 Trajectory & Map Correction
 ```
 
-다만 대칭 구조에서는 서로 다른 장소를 동일한 장소로 판단할 가능성이 있으므로 Loop Closure 역시 환경의 구조와 관측 정확도에 영향을 받는다.
+Loop Closure는 현재 위치만 보정하는 것이 아니라 이전 경로의 누적 오차까지 줄이는 데 활용된다.
 
-## 16. 6_gazebo 패키지와 Custom World
+다만 대칭적인 환경에서는 서로 다른 장소를 동일한 장소로 판단할 가능성이 존재한다.
 
-### 16-1. Custom World를 사용하는 이유
+## 14. 6_gazebo 패키지와 Custom World
 
-기존 TurtleBot3 World는 실습하기 편리하지만 대칭적인 구조가 존재하여 Localization이 실패할 수 있다.
+[6_gazebo 패키지](./6_gazebo/)
 
-강사님이 제공한 Custom World는 코너 및 장애물 배치를 서로 다르게 구성하여 상대적으로 대칭성이 낮도록 설계되었다.
+### 14-1. Custom World를 사용하는 이유
 
-실제 로봇 개발에서도 기본 제공 시뮬레이션 환경만 사용하는 것이 아니라 개발 목적에 맞는 환경을 구성해야 한다.
+기본 TurtleBot3 World는 대칭적인 구조가 존재하기 때문에 Localization 과정에서 서로 다른 위치의 관측 결과가 유사하게 나타날 수 있다.
 
-### 16-2. Custom World 파일
+이번 실습에서는 장애물의 위치와 공간의 구조를 다르게 구성한 Custom World를 사용하였다.
 
-강사님이 제공한 `custom_world.world` 파일을 6번 Gazebo 패키지 내부의 World 디렉토리로 복사한다.
+![Custom World](./custom_world.png)
 
-World 파일은 XML 기반의 형식으로 구성되며 다음과 같은 정보를 정의할 수 있다.
+Custom World 파일과 해당 환경에 대한 PGM, YAML 지도 파일은 강사님께서 제공한 파일을 사용하였다.
 
-- 장애물 및 환경 모델
-- 물체의 위치 및 방향
-- 물체의 크기와 형태
-- 재질 및 색상
-- 충돌 및 물리적 특성
+### 14-2. 패키지 구조
 
-이번 실습에서는 World 파일을 직접 작성하지 않고 제공된 파일을 사용하였다.
-
-Custom World에 대응하는 PGM 및 YAML 지도 파일도 함께 제공되었다.
-
-### 16-3. 원본 Launch 파일 복사
-
-Custom World를 실행하기 위해 기존 TurtleBot3 World Launch 파일을 가져온다.
-
-**원본 경로**
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
 ```
-
-**복사 후 관리 위치**
-
-```text
-~/robot_navigation/colcon_ws/src/6_gazebo/launch/my_world.launch.py
-```
-
-패키지 구조는 다음과 같다.
-
-```text
 6_gazebo/
+├── 6_gazebo/
+│   └── __init__.py
 ├── launch/
 │   └── my_world.launch.py
 ├── worlds/
 │   └── custom_world.world
+├── resource/
 ├── package.xml
 ├── setup.cfg
 └── setup.py
 ```
 
-World 디렉토리 이름은 실제 생성한 폴더명에 맞게 설정한다.
+### 14-3. custom_world.world
 
-### 16-4. 원본 turtlebot3_world.launch.py의 역할
+[custom_world.world](./6_gazebo/worlds/custom_world.world)는 Gazebo에서 사용할 환경을 정의하는 파일이다.
 
-기존 Launch 파일은 단순히 Gazebo World 파일 하나만 실행하는 것이 아니다.
+World 파일에는 다음과 같은 정보가 포함될 수 있다.
 
-내부적으로 다음과 같은 작업이 연결되어 있다.
+- 환경 및 장애물 모델
+- 물체의 위치와 방향
+- 물체의 크기 및 형태
+- 충돌 정보
+- 물리적 특성 및 시각적 표현
 
-```text
-turtlebot3_world.launch.py
- ├── World 파일 경로 설정
- ├── Gazebo Simulation 실행
- ├── Robot State Publisher 실행
- └── spawn_turtlebot3.launch.py
-      ├── 로봇 모델 경로 설정
-      ├── 초기 Pose 설정
-      └── TurtleBot3 생성
+World 파일은 로봇이 존재하는 환경을 정의하며, 로봇 자체의 센서 및 구동 설정은 별도의 Model 파일에서 관리한다.
+
+### 14-4. my_world.launch.py의 원본 경로
+
+**원본 파일**
+
+```
+/opt/ros/jazzy/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
 ```
 
-World 파일은 로봇이 존재할 환경을 정의하고, Spawn Launch 파일은 해당 환경에 로봇을 생성하는 역할을 한다.
+**복사 및 수정한 파일**
 
-World만 변경한다고 해서 로봇 모델까지 변경되는 것은 아니다.
-
-### 16-5. my_world.launch.py 수정
-
-기존 Launch 파일은 `turtlebot3_gazebo` 패키지 내부의 World 파일을 참조한다.
-
-기존 경로 구조:
-
-```python
-world = os.path.join(
-    get_package_share_directory('turtlebot3_gazebo'),
-    'worlds',
-    'turtlebot3_world.world'
-)
+```
+~/robot_navigation/colcon_ws/src/6_gazebo/launch/my_world.launch.py
 ```
 
-이를 현재 패키지에서 관리하는 Custom World를 참조하도록 변경한다.
+기본 TurtleBot3 World를 실행하는 기존 Launch 파일을 복사하여 현재 패키지에서 관리하는 Custom World를 실행하도록 수정하였다.
+
+### 14-5. my_world.launch.py 수정 내용
+
+기존 Launch 파일은 `turtlebot3_gazebo` 패키지에 존재하는 World 파일을 사용한다.
+
+이를 `6_gazebo` 패키지의 World 파일을 사용하도록 수정하였다.
+
+실제 [my_world.launch.py](./6_gazebo/launch/my_world.launch.py)의 코드:
 
 ```python
 world = os.path.join(
@@ -1117,109 +1037,146 @@ world = os.path.join(
 )
 ```
 
-수정한 부분은 World 파일을 찾는 경로이며, 나머지 Gazebo 실행과 로봇 생성 과정은 기존 Launch 파일의 구조를 유지한다.
+`get_package_share_directory()`는 해당 ROS 2 패키지의 설치된 Share 디렉토리를 반환한다.
 
-### 16-6. setup.py 설정
+`os.path.join()`을 이용하면 패키지의 설치 경로와 하위 디렉토리 및 파일명을 하나의 경로로 연결할 수 있다.
 
-Launch 파일과 World 파일을 모두 설치 대상으로 등록한다.
+이번 수정에서는 World 파일 경로를 변경하였으며 기존 Gazebo 실행 및 로봇 생성 구조는 유지하였다.
 
-```python
-data_files=[
-    (
-        'share/ament_index/resource_index/packages',
-        ['resource/' + package_name]
-    ),
-    (
-        'share/' + package_name,
-        ['package.xml']
-    ),
-    (
-        'share/' + package_name + '/launch',
-        ['launch/my_world.launch.py']
-    ),
-    (
-        'share/' + package_name + '/worlds',
-        ['worlds/custom_world.world']
-    ),
-],
+### 14-6. my_world.launch.py 내부 실행 구조
+
+```
+my_world.launch.py
+├── 6_gazebo/worlds/custom_world.world
+├── ros_gz_sim/launch/gz_sim.launch.py
+│   ├── Gazebo Server
+│   └── Gazebo Client
+├── turtlebot3_gazebo/launch/
+│   ├── robot_state_publisher.launch.py
+│   └── spawn_turtlebot3.launch.py
+└── GZ_SIM_RESOURCE_PATH 설정
 ```
 
-World 파일이 소스 디렉토리에 존재하더라도 `data_files`에 등록하지 않으면 설치 경로에서 해당 파일을 찾지 못할 수 있다.
+| 구성 요소 | 역할 |
+|---|---|
+| Gazebo Server | 물리 시뮬레이션 실행 |
+| Gazebo Client | 시뮬레이션 환경 시각화 |
+| Robot State Publisher | 로봇 모델 및 관절 상태에 따른 TF 제공 |
+| Spawn Launch | Gazebo 내부에 로봇 생성 |
+| GZ_SIM_RESOURCE_PATH | Gazebo 모델 리소스 탐색 경로 |
 
-이번 패키지는 별도의 Python 실행 Node 없이 Launch 파일과 World 파일을 관리할 수 있으므로 해당 파일을 `console_scripts`에 등록할 필요는 없다.
+로봇의 초기 위치는 다음과 같이 설정되어 있다.
 
-### 16-7. Custom World 실행
+```python
+x_pose = LaunchConfiguration('x_pose', default='-2.0')
+y_pose = LaunchConfiguration('y_pose', default='-0.5')
+```
+
+World를 변경하더라도 Spawn Launch가 기존 패키지를 참조하므로 이 단계에서는 기본 TurtleBot3 모델을 사용한다.
+
+### 14-7. setup.py
+
+Launch 파일과 World 파일을 설치 대상으로 등록한다.
+
+```python
+(
+    'share/' + package_name + '/launch',
+    ['launch/my_world.launch.py']
+),
+(
+    'share/' + package_name + '/worlds',
+    ['worlds/custom_world.world']
+),
+```
+
+World 파일이 소스 디렉토리에 존재하더라도 설치 대상으로 등록하지 않으면 `get_package_share_directory()`를 이용하여 파일을 찾지 못할 수 있다.
+
+### 14-8. 빌드 및 실행
 
 ```bash
 cd ~/robot_navigation/colcon_ws
 
 colcon build --packages-select 6_gazebo
 source install/setup.bash
+```
 
+```bash
 ros2 launch 6_gazebo my_world.launch.py
 ```
 
-기존 TurtleBot3 World가 아닌 Custom World가 실행되도록 설정한다.
+## 15. Sensor Fusion 및 EKF 적용 시도
 
-## 17. Sensor Fusion
+[7_sensor_fusion 패키지](./7_sensor_fusion/)
 
-### 17-1. Sensor Fusion의 필요성
+### 15-1. Sensor Fusion의 필요성
 
-센서의 측정값은 Ground Truth가 아니며 각 센서에는 서로 다른 Noise와 오차가 존재한다.
+각 센서는 서로 다른 측정 특성과 오차를 가진다.
 
-| Sensor | 측정 정보 | 주요 한계 |
+| Sensor | 측정 정보 | 한계 |
 |---|---|---|
-| Encoder | 바퀴 회전량 | Wheel Slip, 헛바퀴에 의한 오차 |
-| LiDAR | 주변 환경까지의 거리 | 센서 Noise, 대칭 구조, 정합 오차 |
-| IMU | 가속도 및 각속도 | Bias, Drift, 중력 성분 등의 영향 |
+| Encoder | 바퀴 회전량 | Wheel Slip 및 헛바퀴 |
+| LiDAR | 환경까지의 거리 | Noise 및 정합 오차 |
+| IMU | 가속도 및 각속도 | Bias 및 Drift |
 
-Sensor Fusion은 여러 센서의 측정값을 함께 이용하여 각 센서의 한계를 보완하고 로봇의 상태를 보다 정확하게 추정하는 과정이다.
+로봇이 벽에 충돌한 상태에서도 바퀴가 계속 회전하면 Encoder는 로봇이 이동하고 있다고 판단할 수 있다.
 
-### 17-2. 로봇이 벽에 충돌한 경우
+하지만 실제 로봇의 위치는 거의 변화하지 않는다.
 
-로봇이 벽에 충돌한 상태에서도 바퀴가 계속 회전하면 Encoder는 로봇이 앞으로 이동하고 있다고 판단할 수 있다.
+Sensor Fusion은 여러 센서의 정보를 이용해 이러한 상태 추정 오차를 줄이기 위한 방법이다.
 
-하지만 실제 로봇의 위치는 거의 변하지 않는다.
+### 15-2. EKF 설정
 
-```text
-Encoder
- └── 바퀴가 계속 회전함 → 이동했다고 추정
+이번 실습에서는 `robot_localization` 패키지의 EKF(Extended Kalman Filter)를 이용하여 Wheel Odometry와 IMU 정보를 결합하는 것을 시도하였다.
 
-LiDAR
- └── 전방 장애물과의 거리가 거의 변하지 않음
-
-IMU
- └── 충돌 및 급정거 순간의 가속도 변화 감지
 ```
-
-각 센서의 측정 특성이 서로 다르기 때문에 여러 데이터를 함께 이용하여 상태 추정 오차를 줄일 수 있다.
-
-## 18. 7_sensor_fusion 패키지와 EKF
-
-### 18-1. EKF(Extended Kalman Filter)
-
-EKF는 비선형 시스템에 Kalman Filter의 상태 추정 원리를 적용한 알고리즘이다.
-
-이번 실습에서는 Encoder 기반 Odometry와 IMU를 결합하여 로봇의 상태를 추정하기 위해 `robot_localization` 패키지를 사용하였다.
-
-```text
 Wheel Odometry ──┐
-                  ↓
-                 EKF
-                  ↑
+                  ├── EKF → Filtered Odometry
 IMU ──────────────┘
-                  │
-                  ↓
-          Filtered Odometry
-                  ↓
-                SLAM
 ```
 
-LiDAR는 EKF에 직접 입력하는 것이 아니라 이후 SLAM Toolbox의 Scan Matching에 사용되는 구조이다.
+**원본 설정 파일 경로**
 
-### 18-2. 패키지 구조
+```
+/opt/ros/jazzy/share/robot_localization/params/ekf.yaml
+```
 
-```text
+**복사한 파일 경로**
+
+```
+~/robot_navigation/colcon_ws/src/7_sensor_fusion/config/ekf.yaml
+```
+
+실제 [ekf.yaml](./7_sensor_fusion/config/ekf.yaml)에서 선택한 센서 정보는 다음과 같다.
+
+| Sensor | 사용한 상태 변수 |
+|---|---|
+| Wheel Odometry | x, y, vx, vy |
+| IMU | vyaw, ax |
+
+주요 설정:
+
+```yaml
+frequency: 30.0
+sensor_timeout: 0.1
+two_d_mode: true
+
+map_frame: map
+odom_frame: odom
+base_link_frame: base_footprint
+world_frame: odom
+
+publish_tf: true
+
+odom0: /odom
+imu0: /imu
+
+imu0_remove_gravitational_acceleration: true
+use_control: false
+```
+
+### 15-3. Sensor Fusion Launch 구성
+
+```
 7_sensor_fusion/
 ├── config/
 │   └── ekf.yaml
@@ -1229,318 +1186,75 @@ LiDAR는 EKF에 직접 입력하는 것이 아니라 이후 SLAM Toolbox의 Scan
 └── setup.py
 ```
 
-### 18-3. ekf.yaml의 원본 경로
-
-```text
-/opt/ros/jazzy/share/robot_localization/params/ekf.yaml
-```
-
-`robot_localization` 패키지에서 제공하는 EKF 설정 파일을 현재 패키지의 `config` 디렉토리로 가져온다.
-
-```bash
-cd ~/robot_navigation/colcon_ws/src/7_sensor_fusion
-
-mkdir -p launch config
-
-cp /opt/ros/jazzy/share/robot_localization/params/ekf.yaml \
-    config/ekf.yaml
-```
-
-기존 설정 파일을 참고하여 현재 로봇의 센서 구성에 맞게 필요한 항목을 수정한다.
-
-### 18-4. EKF 설정의 주요 Parameter
-
-| Parameter | 역할 |
-|---|---|
-| `frequency` | EKF 상태 추정 주기 |
-| `sensor_timeout` | 센서 데이터가 수신되지 않는 상황을 판단하기 위한 시간 설정 |
-| `two_d_mode` | 2D 평면 주행 모델 적용 |
-| `map_frame` | 지도 기준 Frame 이름 |
-| `odom_frame` | Odometry 기준 Frame 이름 |
-| `base_link_frame` | 로봇 몸체 기준 Frame 이름 |
-| `world_frame` | EKF의 기준 Frame 설정 |
-| `publish_tf` | EKF의 TF 발행 여부 |
-| `odom0` | 입력 Odometry Topic |
-| `imu0` | 입력 IMU Topic |
-| `odom0_config` | Odometry에서 사용할 상태 변수 |
-| `imu0_config` | IMU에서 사용할 상태 변수 |
-| `imu0_remove_gravitational_acceleration` | IMU 선가속도의 중력 성분 제거 여부 |
-| `use_control` | 제어 명령을 상태 예측에 활용할지 여부 |
-
-강의에서는 주기를 30Hz, Sensor Timeout을 0.1초로 설정하고 EKF에서 TF를 발행하도록 구성하였다.
-
-### 18-5. 센서별 상태 변수 선택
-
-`robot_localization`의 Sensor Config는 각 센서에서 사용할 상태 변수를 true와 false로 설정할 수 있다.
-
-상태 변수의 구성은 다음과 같다.
-
-```text
-Position:
-    x, y, z
-
-Orientation:
-    roll, pitch, yaw
-
-Linear Velocity:
-    vx, vy, vz
-
-Angular Velocity:
-    vroll, vpitch, vyaw
-
-Linear Acceleration:
-    ax, ay, az
-```
-
-2D 평면에서 이동하는 로봇이므로 모든 센서의 모든 상태 변수를 사용할 필요는 없다.
-
-| Sensor | 이번 실습에서 활용하고자 한 정보 |
-|---|---|
-| Wheel Odometry | X, Y 위치 및 필요한 평면 선속도 |
-| IMU | Z축 각속도 및 X축 선가속도 |
-
-강의에서는 Wheel Odometry의 회전 관련 측정값과 IMU의 절대 Orientation을 사용하지 않고 필요한 속도 및 가속도 정보를 선택하는 방향으로 설정하였다.
-
-절대 방향값을 사용하지 않는 이유는 이번 실습에서 Magnetometer 기반 절대 방위 추정을 사용하지 않기 때문이다.
-
-실제 `odom0_config`, `imu0_config` 배열은 구현한 YAML 파일의 설정을 기준으로 확인해야 한다.
-
-### 18-6. 중력 가속도 제거
-
-IMU의 선가속도 데이터에는 센서 자세 및 중력 성분의 영향이 포함될 수 있다.
-
-```yaml
-imu0_remove_gravitational_acceleration: true
-```
-
-중력 성분을 제거하여 로봇의 움직임으로 인한 가속도를 추정하고자 하였다.
-
-다만 중력 제거가 정확하게 수행되려면 센서의 자세 정보와 측정값의 특성이 적절하게 제공되어야 한다.
-
-### 18-7. 제어 명령 비활성화
-
-```yaml
-use_control: false
-```
-
-로봇에게 전진 명령을 전달했다고 해서 실제로 로봇이 전진했다는 것이 보장되지는 않는다.
-
-벽에 충돌한 상태에서도 전진 명령은 계속 발행될 수 있으므로 이번 실습에서는 제어 명령을 EKF 상태 예측에 직접 사용하지 않도록 설정하였다.
-
-## 19. EKF 적용을 위한 Gazebo 설정 변경
-
-EKF를 적용하면서 기존 Gazebo에서 발행하던 Odometry와 TF의 데이터 흐름을 함께 수정해야 한다.
-
-### 19-1. model.sdf
-
-**원본 경로**
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
-```
-
-**수정 목적**
-
-Gazebo의 Differential Drive Plugin과 EKF가 동일한 좌표계 관계를 중복으로 방송하는 것을 방지하기 위해 수정하였다.
-
-기존 Differential Drive Plugin의 TF 발행 관련 설정을 확인하고 EKF가 담당할 TF 발행 기능은 비활성화한다.
-
-```text
-Before
-
-Gazebo ───────────→ Odometry TF
-EKF ──────────────→ Odometry TF
-
-동일한 TF 관계가 중복 발행될 가능성
-```
-
-```text
-After
-
-Gazebo
- └── Raw Odometry
-          ↓
-         EKF
-          ├── Filtered Odometry
-          └── Odometry TF
-```
-
-Gazebo의 원본 Odometry 데이터는 EKF의 입력으로 필요하므로 EKF 입력에 필요한 센서 데이터까지 제거해서는 안 된다.
-
-### 19-2. turtlebot3_burger_bridge.yaml
-
-**원본 경로**
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/params/turtlebot3_burger_bridge.yaml
-```
-
-Bridge 설정 파일은 Gazebo와 ROS 2 사이에서 어떤 데이터를 전달할지 정의한다.
-
-Gazebo와 ROS 2는 서로 다른 통신 및 Message 구조를 사용하므로 Bridge를 통해 데이터를 연결한다.
-
-```text
-Gazebo Sensor / Plugin
-          ↓
-Gazebo Transport
-          ↓
-ROS-Gazebo Bridge
-          ↓
-ROS 2 Topic
-```
-
-**수정 목적**
-
-Gazebo에서 발생한 Odometry 관련 TF가 ROS 2로 중복 전달되는 것을 방지하기 위해 해당 Bridge 설정을 확인하고 불필요한 TF 전달 항목을 제거하거나 주석 처리한다.
-
-### 19-3. Bridge 설정 파일 백업
-
-```bash
-cd /opt/ros/jazzy/share/turtlebot3_gazebo/params
-
-sudo cp turtlebot3_burger_bridge.yaml \
-    turtlebot3_burger_bridge.yaml.backup
-```
-
-설정 변경 이후 문제가 발생하면 백업 파일을 이용하여 원본을 복구한다.
-
-## 20. sensor_fusion_slam.launch.py
-
-### 20-1. 기존 my_slam.launch.py 활용
-
-5번 SLAM 패키지에서 사용한 Launch 파일을 복사하여 EKF Node를 추가한다.
-
-```text
-sensor_fusion_slam.launch.py
- ├── TurtleBot3 모델 설정
- ├── Gazebo 실행
- ├── robot_localization EKF Node 실행
- │    └── config/ekf.yaml
- ├── SLAM Toolbox 실행
- ├── RViz2 실행
- └── 주행 Node 실행
-```
-
-### 20-2. EKF Node 추가
-
-구현 원리를 나타낸 코드는 다음과 같다.
+기존 `5_slam/launch/my_slam.launch.py`를 복사하고 EKF Node를 추가하였다.
 
 ```python
-from launch_ros.actions import Node
-
-ekf_config = os.path.join(
-    get_package_share_directory('7_sensor_fusion'),
+ekf_config_path = PathJoinSubstitution([
+    FindPackageShare('7_sensor_fusion'),
     'config',
     'ekf.yaml'
-)
+])
 
-ekf_node = Node(
+robot_localization_node = Node(
     package='robot_localization',
     executable='ekf_node',
     name='ekf_filter_node',
-    parameters=[ekf_config],
-    output='screen'
+    output='screen',
+    parameters=[ekf_config_path],
 )
 ```
 
-`robot_localization`에서 제공하는 EKF Node를 사용하지만 Parameter는 직접 관리하는 `ekf.yaml` 파일에서 읽어오도록 구성한다.
+Gazebo와 EKF에서 동일한 Odometry 관련 TF를 중복 발행하지 않도록 다음 시스템 파일의 설정도 확인하고 수정하였다.
 
-SLAM에서 EKF의 추정 결과를 사용하도록 TF와 Odometry의 연결 관계도 일치시켜야 한다.
+```
+/opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
 
-### 20-3. setup.py 등록
-
-```python
-(
-    'share/' + package_name + '/launch',
-    ['launch/sensor_fusion_slam.launch.py']
-),
-(
-    'share/' + package_name + '/config',
-    ['config/ekf.yaml']
-),
+/opt/ros/jazzy/share/turtlebot3_gazebo/params/turtlebot3_burger_bridge.yaml
 ```
 
-Launch 파일뿐 아니라 해당 Launch 파일이 참조하는 YAML 파일도 설치 대상으로 포함해야 한다.
+### 15-4. 실습 중단 및 기존 SLAM 방식으로 전환
 
-### 20-4. EKF 실습의 한계
+IMU는 충돌 순간의 가속도 변화를 측정할 수 있지만 가속도 정보만으로 정지 상태와 등속 운동을 완전히 구분하기는 어렵다.
 
-IMU는 충돌 순간의 가속도 변화를 감지할 수 있지만, 로봇이 정지한 이후 가속도가 다시 0에 가까워지면 가속도만으로 정지 상태와 등속 운동을 구분하기 어렵다.
+또한 EKF를 적용하려면 Odometry 입력, TF 발행 주체 및 시뮬레이션 시간 등의 설정을 함께 확인해야 한다.
 
-```text
-전진
- ↓
-벽 충돌
- ↓
-IMU에서 급격한 가속도 변화 감지
- ↓
-로봇 정지
- ↓
-가속도가 다시 0에 가까워짐
+이번 강의에서는 Sensor Fusion의 설정과 적용을 시도하였으나 충분한 구현 및 검증 시간을 확보하기 어려워 해당 실습을 중단하였다.
+
+이후 기존 Gazebo 설정을 복구하고 일반 SLAM 방식으로 실습을 진행하였다.
+
+`7_sensor_fusion` 패키지는 실습 과정에서 작성한 코드로 남겨두었으며, 최종 `8_custom_config`의 Launch 구조에서는 EKF Node를 실행하지 않는다.
+
+## 16. SLAM Toolbox의 Scan 처리 기준 변경
+
+Sensor Fusion 실습 이후 SLAM Toolbox의 Scan 처리 기준을 조절하여 위치 보정 기회를 늘리는 방향으로 실습을 진행하였다.
+
+### 16-1. 수정 대상 파일
+
 ```
-
-이때 Encoder는 바퀴의 회전량을 기반으로 계속 이동했다고 추정할 수 있다.
-
-따라서 IMU를 단순히 추가하는 것만으로 Wheel Slip이나 벽 충돌에 의한 위치 추정 오류를 완벽하게 해결할 수는 없다.
-
-추가적인 개선 방법으로는 다음과 같은 방향을 고려할 수 있다.
-
-- 충돌 순간의 가속도 변화 감지
-- 충돌 전후 LiDAR Scan 비교
-- 실제 이동 여부와 Encoder 추정 이동량 비교
-- 정지 상태를 판단하는 별도의 조건 설정
-- SLAM Toolbox의 Scan Matching 주기 조절
-
-강의 중 EKF를 포함한 Launch 파일의 정상 동작을 충분히 검증하지 못하였다.
-
-따라서 EKF 설정 및 연결 구조를 학습하는 데 의미를 두었으며, 이후 실습에서는 기존 Gazebo의 설정을 복구하고 일반 SLAM 방식으로 진행하였다.
-
-## 21. SLAM Toolbox의 위치 보정 주기 개선
-
-### 21-1. 수정 대상 파일
-
-```text
 /opt/ros/jazzy/share/slam_toolbox/config/mapper_params_online_async.yaml
 ```
 
-SLAM Toolbox에서 로봇이 이동하거나 회전할 때 새로운 Scan을 처리하는 기준을 조절한다.
+이 파일에서 로봇의 이동 거리, 회전량 및 Scan 처리 시간 간격과 관련된 Parameter를 변경하였다.
 
-### 21-2. 주요 Parameter
+### 16-2. 주요 변경값
 
-| Parameter | 의미 |
-|---|---|
-| `minimum_time_interval` | Scan 처리의 최소 시간 간격 |
-| `minimum_travel_distance` | Scan 처리를 위한 최소 이동 거리 기준 |
-| `minimum_travel_heading` | Scan 처리를 위한 최소 회전량 기준 |
-
-강의에서는 기존 0.5초였던 최소 시간 간격을 0.1초로 줄였다.
+최종 [mapper_params_online_async.yaml](./8_custom_config/config/mapper_params_online_async.yaml)에 저장된 값은 다음과 같다.
 
 ```yaml
 minimum_time_interval: 0.1
+minimum_travel_distance: 0.05
+minimum_travel_heading: 0.05
 ```
 
-또한 최소 이동 거리와 최소 회전량 기준도 기존 설정값보다 낮추었다.
+| Parameter | 설정값 | 의미 |
+|---|---:|---|
+| minimum_time_interval | 0.1 | Scan 처리 최소 시간 간격 0.1초 |
+| minimum_travel_distance | 0.05 | 최소 이동 거리 기준 5cm |
+| minimum_travel_heading | 0.05 | 최소 회전량 기준 약 2.86° |
 
-세부적인 이동 거리 및 회전량 변경값은 실제 YAML 파일을 기준으로 확인한다.
+기존보다 Scan 처리 조건을 완화하여 로봇이 이동하거나 회전할 때 환경 관측 정보를 이용한 위치 보정 기회를 늘리고자 하였다.
 
-### 21-3. 변경 목적
-
-Encoder가 실제보다 많은 이동량을 추정하고 있더라도 LiDAR Scan과 기존 지도를 더 자주 비교하면 일부 위치 오차를 더욱 빠르게 보정할 수 있다.
-
-```text
-기존 방식
-
-Odometry Prediction
-         ↓
-Odometry Prediction
-         ↓
-Odometry Prediction
-         ↓
-Scan Matching
 ```
-
-```text
-변경 방식
-
 Odometry Prediction
          ↓
 Scan Matching
@@ -1550,225 +1264,283 @@ Odometry Prediction
 Scan Matching
 ```
 
-Scan 처리 조건을 완화하면 보정 기회가 증가할 수 있지만 연산량 또한 증가한다.
+### 16-3. 센서 주기와 SLAM 처리 주기
 
-실제 보정 주기는 센서 데이터 수신 빈도, 처리 성능 및 다른 설정값의 영향을 받으므로 최소 시간 간격을 0.1초로 설정한다고 해서 반드시 10Hz의 Optimization이 수행되는 것은 아니다.
+최종 로봇 모델의 `model.sdf`에는 LiDAR 측정 주기가 다음과 같이 설정되어 있다.
 
-강의에서는 Gazebo의 기존 모델 및 Bridge 설정을 복구한 상태에서 SLAM Toolbox의 Parameter 변경 효과를 확인하였다.
+```xml
+<update_rate>5</update_rate>
+```
 
-벽에 충돌하는 극단적인 상황에서 여전히 지도의 왜곡이 발생하였지만, 이전보다 위치 보정이 자주 이루어지는 모습을 확인하였다.
+따라서 LiDAR는 시뮬레이션 시간 기준으로 초당 약 5회의 Scan을 생성하도록 설정되어 있다.
+
+`minimum_time_interval`을 0.1초로 설정하더라도 새로운 LiDAR 데이터가 초당 10회 생성되는 것은 아니다.
+
+실제 Scan 처리 주기는 센서의 측정 주기, 이동 거리, 회전량, 처리 성능 등의 영향을 함께 받는다.
+
+Scan 처리 조건을 완화하면 위치 보정 기회를 늘릴 수 있지만 연산량도 증가할 수 있으며 모든 위치 추정 오류를 해결할 수 있는 것은 아니다.
 
 ---
 
-## 22. 시스템 파일을 직접 수정하면 안 되는 이유
+## 17. ROS 2 시스템 파일과 Custom Config
 
-이번 실습에서는 ROS 2 설치 경로에 존재하는 여러 시스템 파일을 직접 수정하였다.
+이번 실습에서는 Parameter의 동작을 확인하기 위해 `/opt/ros/jazzy/share/` 내부의 파일들을 직접 수정하였다.
 
-```text
-/opt/ros/jazzy/share/
-├── turtlebot3_gazebo/
-│   ├── launch/
-│   ├── models/
-│   └── params/
-├── slam_toolbox/
-│   ├── launch/
-│   └── config/
-└── robot_localization/
-    └── params/
+하지만 실제 프로젝트를 개발할 때에는 시스템 파일을 직접 수정하는 방식보다 필요한 파일을 자체 패키지에서 관리하는 방식이 적절하다.
+
+### 17-1. 시스템 파일을 직접 수정하는 방식의 문제점
+
+**재현성 문제**
+
+현재 컴퓨터의 시스템 파일을 수정하더라도 변경된 내용은 자체 개발 패키지에 포함되지 않는다.
+
+GitHub에 개발한 코드만 Push하면 다른 컴퓨터에서는 기본 시스템 설정을 사용하게 되므로 동일한 실행 결과를 얻기 어려울 수 있다.
+
+**패키지 업데이트 문제**
+
+ROS 2 패키지 업데이트 또는 재설치 과정에서 직접 수정한 시스템 파일이 원래 설정이나 새로운 설정으로 교체될 수 있다.
+
+**설정 관리 문제**
+
+어떤 파일을 수정했는지 확인하기 어렵고 실험 환경을 다시 구성할 때 기존 변경 내용을 찾기 어려워진다.
+
+### 17-2. 자체 패키지에서 설정 관리
+
+필요한 Launch, Config, Model 파일을 자체 패키지로 가져온 뒤 해당 파일을 참조하도록 경로를 수정한다.
+
 ```
-
-하지만 이러한 방식은 Parameter의 동작을 확인하기 위한 일시적인 실험에는 사용할 수 있어도 실제 프로젝트 개발 방식으로는 적절하지 않다.
-
-### 22-1. 재현성 문제
-
-시스템 파일을 직접 수정하면 변경된 설정은 현재 컴퓨터에만 존재하게 된다.
-
-GitHub에 개발 코드를 업로드하더라도 다른 개발자가 자신의 컴퓨터에서 실행할 때는 기존 시스템 설정을 사용하게 된다.
-
-```text
-Developer A
- ├── 동일한 ROS 2 소스 코드
- └── 수정된 시스템 설정
-
-Developer B
- ├── 동일한 ROS 2 소스 코드
- └── 기본 시스템 설정
-```
-
-동일한 코드를 실행하더라도 서로 다른 결과가 발생할 수 있다.
-
-### 22-2. Package Update 문제
-
-ROS 2 패키지는 시스템 업데이트 또는 패키지 재설치 과정에서 새로운 파일로 교체될 수 있다.
-
-```bash
-sudo apt update
-sudo apt upgrade
-```
-
-직접 수정했던 시스템 파일이 패키지 업그레이드 과정에서 원본 설정으로 덮어써질 가능성이 있다.
-
-### 22-3. 해결 방법
-
-필요한 시스템 파일을 직접 개발하는 패키지 내부로 복사한 뒤, Launch 파일이 해당 패키지 내부의 설정을 참조하도록 변경한다.
-
-```text
 기존 방식
 
 Launch
   ↓
 /opt/ros/jazzy/share/
   ↓
-수정된 시스템 설정
+시스템 설정 파일
 ```
 
-```text
+```
 변경 방식
 
 Custom Launch
   ↓
-현재 개발 패키지
-  ├── config/
-  ├── launch/
-  └── models/
+8_custom_config
+├── launch/
+├── config/
+└── models/
 ```
 
-이렇게 하면 수정한 설정 파일을 소스 코드와 함께 GitHub에서 관리할 수 있으며, 다른 환경에서도 동일한 설정을 적용하기 쉬워진다.
+중요한 것은 파일을 복사하는 작업 자체가 아니라 **복사한 파일을 실제 프로그램이 사용하도록 참조 경로를 변경하는 것**이다.
 
-단순히 파일을 복사하는 것만으로는 충분하지 않다.
+파일을 수정하더라도 Launch가 기존 시스템 파일을 참조하고 있다면 자체 패키지의 변경 내용은 적용되지 않는다.
 
-**복사한 파일을 실제로 사용하도록 Launch 파일의 패키지 이름, 파일명 및 참조 경로까지 모두 수정해야 한다.**
+이러한 설정 관리 구조를 구현하기 위해 `8_custom_config` 패키지를 구성하였다.
 
 ---
 
-## 23. 8_custom_config 패키지 구성
+## 18. 8_custom_config 패키지 구성
 
-이번 강의의 핵심 실습으로 기존 ROS 2 시스템 파일 및 이전에 작성한 Launch 파일들을 하나의 패키지에서 관리하도록 구성하였다.
+[8_custom_config 패키지](./8_custom_config/)
 
-### 23-1. 패키지 생성
+### 18-1. 패키지 생성
 
 ```bash
 cd ~/robot_navigation/colcon_ws/src
 
-ros2 pkg create 8_custom_config \
-    --build-type ament_python
+ros2 pkg create 8_custom_config --build-type ament_python
 ```
 
 ```bash
 cd 8_custom_config
-
 mkdir -p launch config models
 ```
 
-패키지 내부에서 필요한 파일을 직접 관리할 수 있도록 세 개의 디렉토리를 생성한다.
-
 | Directory | 역할 |
 |---|---|
-| `launch/` | 프로그램 실행 및 파일 연결 관계 정의 |
-| `config/` | 각 Node 및 시스템의 Parameter 관리 |
-| `models/` | 로봇 모델과 센서, 물리적 설정 관리 |
+| launch | 프로그램 실행 및 파일 간 연결 관계 관리 |
+| config | SLAM 및 센서 관련 Parameter 관리 |
+| models | 로봇 모델과 센서, 물리적 특성 관리 |
 
-### 23-2. Launch 파일의 원본 경로
+### 18-2. Launch 파일의 원본 경로
 
-총 다섯 개의 Launch 파일을 가져오는 과정부터 진행하였다.
+기존 실습 패키지와 ROS 2 시스템 패키지에서 필요한 Launch 파일을 가져왔다.
 
-| 원본 파일 | 원본 위치 | 복사 후 파일명 |
-|---|---|---|
-| my_slam.launch.py | 5_slam/launch/ | custom_slam.launch.py |
-| my_world.launch.py | 6_gazebo/launch/ | my_world_edit.launch.py |
-| sensor_fusion_slam.launch.py | 7_sensor_fusion/launch/ | 기존 이름 유지 후 최종 제외 |
-| online_async_launch.py | slam_toolbox/launch/ | online_async_custom.launch.py |
-| spawn_turtlebot3.launch.py | turtlebot3_gazebo/launch/ | spawn_my_burger.launch.py |
+**① my_slam.launch.py**
 
-Workspace에서 가져온 파일의 전체 경로:
+원본:
 
-```text
+```
 ~/robot_navigation/colcon_ws/src/5_slam/launch/my_slam.launch.py
-
-~/robot_navigation/colcon_ws/src/6_gazebo/launch/my_world.launch.py
-
-~/robot_navigation/colcon_ws/src/7_sensor_fusion/launch/sensor_fusion_slam.launch.py
 ```
 
-시스템에서 가져온 파일의 전체 경로:
+변경 후:
 
-```text
+```
+8_custom_config/launch/custom_slam.launch.py
+```
+
+Gazebo, SLAM Toolbox, RViz2 및 주행 Node를 한 번에 실행하기 위해 가져왔다.
+
+**② my_world.launch.py**
+
+최초 원본:
+
+```
+/opt/ros/jazzy/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
+```
+
+6번 패키지에서 수정한 파일:
+
+```
+~/robot_navigation/colcon_ws/src/6_gazebo/launch/my_world.launch.py
+```
+
+최종 변경 후:
+
+```
+8_custom_config/launch/my_world_edit.launch.py
+```
+
+Custom World를 실행하고 자체 Spawn Launch를 참조하기 위해 가져왔다.
+
+**③ online_async_launch.py**
+
+원본:
+
+```
 /opt/ros/jazzy/share/slam_toolbox/launch/online_async_launch.py
+```
 
+변경 후:
+
+```
+8_custom_config/launch/online_async_custom.launch.py
+```
+
+SLAM Toolbox에서 자체 패키지의 YAML 설정을 읽도록 변경하기 위해 가져왔다.
+
+**④ spawn_turtlebot3.launch.py**
+
+원본:
+
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/launch/spawn_turtlebot3.launch.py
 ```
 
-파일 이름이 기존 시스템 Launch 파일과 동일하면 수정한 파일과 원본 파일을 구분하기 어려울 수 있으므로 일부 파일의 이름을 변경하였다.
+변경 후:
 
-Sensor Fusion Launch는 동작 검증을 마치지 못하여 최종 실행 구조에서는 제외하였다.
+```
+8_custom_config/launch/spawn_my_burger.launch.py
+```
 
-### 23-3. Config 파일의 원본 경로
+Gazebo에서 로봇을 생성할 때 자체 패키지의 로봇 모델을 사용하도록 변경하기 위해 가져왔다.
 
-총 세 개의 YAML 파일을 `config` 디렉토리로 가져왔다.
+**⑤ sensor_fusion_slam.launch.py**
 
-| 파일명 | 원본 위치 | 사용 목적 |
-|---|---|---|
-| ekf.yaml | 7_sensor_fusion/config/ | EKF Sensor Fusion 설정 |
-| mapper_params_online_async.yaml | slam_toolbox/config/ | SLAM Toolbox 설정 |
-| turtlebot3_burger_bridge.yaml | turtlebot3_gazebo/params/ | Gazebo와 ROS 2 간 통신 설정 |
+원본:
 
-각 파일의 전체 원본 경로는 다음과 같다.
+```
+~/robot_navigation/colcon_ws/src/7_sensor_fusion/launch/sensor_fusion_slam.launch.py
+```
 
-```text
-~/robot_navigation/colcon_ws/src/7_sensor_fusion/config/ekf.yaml
+초기에는 해당 파일도 가져왔으나 Sensor Fusion 실습을 중단하면서 최종 Custom Config의 Launch 구성에서는 제외하였다.
 
+### 18-3. Config 파일의 원본 경로
+
+**① mapper_params_online_async.yaml**
+
+원본:
+
+```
 /opt/ros/jazzy/share/slam_toolbox/config/mapper_params_online_async.yaml
+```
 
+복사 위치:
+
+```
+8_custom_config/config/mapper_params_online_async.yaml
+```
+
+지도 해상도, Scan Matching, Loop Closure 등의 SLAM 관련 설정을 자체 패키지에서 관리하기 위한 파일이다.
+
+**② turtlebot3_burger_bridge.yaml**
+
+원본:
+
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/params/turtlebot3_burger_bridge.yaml
 ```
 
-`ekf.yaml`의 최초 원본은 다음 파일이다.
+복사 위치:
 
-```text
+```
+8_custom_config/config/turtlebot3_burger_bridge.yaml
+```
+
+Gazebo와 ROS 2 사이의 Topic 및 Message 전달 관계를 관리하기 위해 가져온 파일이다.
+
+**③ ekf.yaml**
+
+최초 원본:
+
+```
 /opt/ros/jazzy/share/robot_localization/params/ekf.yaml
 ```
 
-즉, EKF 설정 파일의 관리 위치는 다음과 같이 변경되었다.
+7번 패키지에서 수정한 파일:
 
-```text
-robot_localization
-        ↓
-7_sensor_fusion/config/ekf.yaml
-        ↓
+```
+~/robot_navigation/colcon_ws/src/7_sensor_fusion/config/ekf.yaml
+```
+
+최종 복사 위치:
+
+```
 8_custom_config/config/ekf.yaml
 ```
 
-### 23-4. Model 파일의 원본 경로
+Sensor Fusion 설정을 관리하기 위해 가져온 파일이지만 이번 최종 실행 구성에서는 사용하지 않는다.
 
-로봇 모델은 하나의 SDF 파일만으로 구성되지 않을 수 있으므로 TurtleBot3 Burger의 모델 디렉토리 전체를 복사한다.
+### 18-4. Model 파일의 원본 경로
+
+TurtleBot3 Burger의 모델 디렉토리 전체를 가져왔다.
 
 **원본 경로**
 
-```text
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/
 ```
 
-**복사 명령어**
-
 ```bash
-cp -r /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger \
-    models/
+cp -r /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger models/
 ```
 
 `cp -r`은 디렉토리 내부의 파일을 포함하여 재귀적으로 복사할 때 사용한다.
 
-복사한 모델 파일은 다음 위치에서 관리한다.
+복사한 모델의 구조는 다음과 같다.
 
-```text
-8_custom_config/models/turtlebot3_burger/model.sdf
+```
+models/
+└── turtlebot3_burger/
+    ├── model-1_4.sdf
+    ├── model.config
+    └── model.sdf
 ```
 
-SDF 파일에는 LiDAR Noise, Differential Drive Plugin 및 기타 로봇의 물리적 특성이 정의되어 있다.
+| 파일 | 역할 |
+|---|---|
+| model.sdf | 현재 Spawn Launch에서 참조하는 로봇 모델 |
+| model-1_4.sdf | 다른 SDF 형식 버전의 모델 파일 |
+| model.config | 모델 정보와 SDF 파일 관련 설정 |
 
-### 23-5. 최종 패키지 구조
+실제 `spawn_my_burger.launch.py`에서는 `model.sdf`를 직접 지정하여 사용한다.
 
-```text
+### 18-5. 최종 패키지 구조
+
+```
 8_custom_config/
+├── 8_custom_config/
+│   └── __init__.py
+│
 ├── launch/
 │   ├── custom_slam.launch.py
 │   ├── my_world_edit.launch.py
@@ -1782,122 +1554,122 @@ SDF 파일에는 LiDAR Noise, Differential Drive Plugin 및 기타 로봇의 물
 │
 ├── models/
 │   └── turtlebot3_burger/
-│       ├── model.sdf
+│       ├── model-1_4.sdf
 │       ├── model.config
-│       └── 기타 모델 리소스
+│       └── model.sdf
 │
+├── resource/
 ├── package.xml
 ├── setup.cfg
 └── setup.py
 ```
 
-Sensor Fusion Launch 파일은 최종 실행 구성에서 제외하였으나, 이후 EKF를 다시 적용할 수 있도록 `ekf.yaml`의 복사 및 관리 구조는 남겨두었다.
+최종적으로 Launch 파일 4개, YAML 파일 3개 및 TurtleBot3 Burger 모델 파일을 관리한다.
 
-Custom World 파일은 기존 6번 Gazebo 패키지에서 제공하는 파일을 참조하는 구조이며, 8번 패키지로 World 파일까지 복사한 것은 아니다.
+Custom World 파일은 `8_custom_config`로 복사하지 않고 기존 `6_gazebo` 패키지의 World 파일을 참조하도록 구성하였다.
 
 ---
 
-## 24. Custom Config의 Launch 파일별 역할 및 수정 과정
+## 19. custom_slam.launch.py
 
-### 24-1. custom_slam.launch.py
+[custom_slam.launch.py](./8_custom_config/launch/custom_slam.launch.py)
 
-**원본 파일**
+### 19-1. 파일의 역할
 
-```text
-~/robot_navigation/colcon_ws/src/5_slam/launch/my_slam.launch.py
+전체 SLAM 시스템을 한 번에 실행하기 위한 최상위 Launch 파일이다.
+
+기존 `my_slam.launch.py`에서는 시스템 패키지의 Gazebo 및 SLAM Launch를 직접 사용하였다.
+
 ```
-
-**현재 파일**
-
-```text
-8_custom_config/launch/custom_slam.launch.py
-```
-
-전체 SLAM 실행 과정을 하나의 명령어로 실행하기 위한 최상위 Launch 파일이다.
-
-기존에는 외부 패키지의 Gazebo World Launch와 SLAM Toolbox Launch를 직접 참조하였다.
-
-```text
 my_slam.launch.py
- ├── turtlebot3_gazebo
- │    └── turtlebot3_world.launch.py
- └── slam_toolbox
-      └── online_async_launch.py
+├── turtlebot3_gazebo/
+│   └── turtlebot3_world.launch.py
+└── slam_toolbox/
+    └── online_async_launch.py
 ```
 
-하지만 해당 파일을 그대로 사용하면 8번 패키지로 복사한 Launch 파일 및 설정 파일이 사용되지 않는다.
+하지만 이러한 구조에서는 자체 패키지로 가져온 Launch 파일과 설정 파일이 사용되지 않는다.
 
-따라서 Gazebo와 SLAM 관련 Launch 파일의 참조 경로를 현재 패키지로 변경하였다.
+따라서 Gazebo와 SLAM Toolbox의 Launch 참조 경로를 변경하였다.
+
+### 19-2. Gazebo 참조 경로 변경
+
+변경 전:
 
 ```python
-custom_dir = get_package_share_directory(
-    '8_custom_config'
-)
+PathJoinSubstitution([
+    FindPackageShare('turtlebot3_gazebo'),
+    'launch',
+    'turtlebot3_world.launch.py'
+])
 ```
 
-Gazebo 실행 파일 경로:
+변경 후:
 
 ```python
-world_launch = os.path.join(
-    custom_dir,
+PathJoinSubstitution([
+    FindPackageShare('8_custom_config'),
     'launch',
     'my_world_edit.launch.py'
-)
+])
 ```
 
-SLAM 실행 파일 경로:
+이제 기존 TurtleBot3 World Launch가 아니라 직접 수정한 `my_world_edit.launch.py`를 실행한다.
+
+### 19-3. SLAM Toolbox 참조 경로 변경
+
+변경 전:
 
 ```python
-slam_launch = os.path.join(
-    custom_dir,
+PathJoinSubstitution([
+    FindPackageShare('slam_toolbox'),
+    'launch',
+    'online_async_launch.py'
+])
+```
+
+변경 후:
+
+```python
+PathJoinSubstitution([
+    FindPackageShare('8_custom_config'),
     'launch',
     'online_async_custom.launch.py'
-)
+])
 ```
 
-수정 후의 구조는 다음과 같다.
+이를 통해 직접 관리하는 SLAM Parameter를 사용할 수 있도록 연결한다.
 
-```text
+### 19-4. 최종 실행 구조
+
+```
 custom_slam.launch.py
- ├── my_world_edit.launch.py
- └── online_async_custom.launch.py
+├── TURTLEBOT3_MODEL = burger
+├── my_world_edit.launch.py
+├── online_async_custom.launch.py
+├── RViz2
+│   └── ~/.rviz2/example.rviz
+└── GNOME Terminal
+    └── 3_lidar의 장애물 회피 Node
 ```
 
-기존 RViz2 및 주행 Node 실행 구조를 유지하는 경우 해당 설정 파일과 Executable도 실제 환경에 맞게 지정해야 한다.
+기존 RViz2 및 주행 Node 실행 구조는 유지하였으며 Sensor Fusion Node는 포함하지 않았다.
 
-### 24-2. my_world_edit.launch.py
+---
 
-**최초 원본 파일**
+## 20. my_world_edit.launch.py
 
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/launch/turtlebot3_world.launch.py
-```
+[my_world_edit.launch.py](./8_custom_config/launch/my_world_edit.launch.py)
 
-**중간 수정 파일**
+### 20-1. 파일의 역할
 
-```text
-~/robot_navigation/colcon_ws/src/6_gazebo/launch/my_world.launch.py
-```
+Gazebo에서 Custom World를 실행하고 해당 환경에 TurtleBot3를 생성하는 Launch 파일이다.
 
-**현재 파일**
+기존 `6_gazebo`의 `my_world.launch.py`를 가져와 로봇 생성에 사용하는 Spawn Launch의 경로를 변경하였다.
 
-```text
-8_custom_config/launch/my_world_edit.launch.py
-```
+### 20-2. Launch 디렉토리 구분
 
-이 파일은 지정한 Custom World를 Gazebo에서 실행하고 그 안에 로봇을 생성하는 과정을 관리한다.
-
-6번 Gazebo 패키지의 `my_world.launch.py`에서는 World 파일 경로를 변경하였지만 로봇을 생성하는 Spawn Launch는 기존 TurtleBot3 Gazebo 패키지의 파일을 사용하였다.
-
-```text
-my_world.launch.py
- ├── 6_gazebo/worlds/custom_world.world
- └── turtlebot3_gazebo/launch/spawn_turtlebot3.launch.py
-```
-
-8번 Custom Config에서는 Spawn Launch까지 직접 관리할 수 있도록 변경한다.
-
-기존 TurtleBot3 Gazebo Launch 디렉토리는 다른 파일을 참조하기 위해 유지하고, 현재 패키지의 Launch 디렉토리를 별도로 정의한다.
+기존 시스템 패키지의 Launch 디렉토리는 유지하고 현재 패키지의 Launch 디렉토리를 별도로 추가하였다.
 
 ```python
 launch_file_dir = os.path.join(
@@ -1911,289 +1683,627 @@ launch_file_dir2 = os.path.join(
 )
 ```
 
-기존 Spawn Launch를 찾는 경로를 다음과 같이 수정한다.
+| 변수 | 참조하는 패키지 |
+|---|---|
+| launch_file_dir | turtlebot3_gazebo |
+| launch_file_dir2 | 8_custom_config |
+
+기존 디렉토리 변수를 모두 변경하지 않은 이유는 Robot State Publisher 등 시스템 패키지에서 그대로 사용하는 파일이 존재하기 때문이다.
+
+### 20-3. World 파일 참조
+
+Custom World는 기존 `6_gazebo` 패키지의 파일을 그대로 사용한다.
 
 ```python
-spawn_launch = os.path.join(
+world = os.path.join(
+    get_package_share_directory('6_gazebo'),
+    'worlds',
+    'custom_world.world'
+)
+```
+
+따라서 `8_custom_config`를 실행하기 위해서는 `6_gazebo` 패키지도 빌드 및 설치되어 있어야 한다.
+
+### 20-4. Spawn Launch 변경
+
+변경 전:
+
+```python
+os.path.join(
+    launch_file_dir,
+    'spawn_turtlebot3.launch.py'
+)
+```
+
+변경 후:
+
+```python
+os.path.join(
     launch_file_dir2,
     'spawn_my_burger.launch.py'
 )
 ```
 
-따라서 수정 후에는 현재 패키지의 Spawn Launch를 사용하여 로봇을 생성한다.
+기존 Spawn Launch 대신 직접 수정한 Spawn Launch를 실행한다.
 
-```text
-my_world_edit.launch.py
- ├── Custom World 실행
- ├── 기존 Gazebo 관련 Launch 활용
- ├── Robot State Publisher
- └── spawn_my_burger.launch.py
+### 20-5. Robot State Publisher
+
+Robot State Publisher는 기존 시스템 패키지의 Launch 파일을 그대로 사용한다.
+
+```python
+os.path.join(
+    launch_file_dir,
+    'robot_state_publisher.launch.py'
+)
 ```
 
-기존 Launch 디렉토리의 참조를 전부 제거하지 않고 필요한 부분에만 현재 패키지의 경로를 적용하는 것이 중요하다.
+Gazebo의 모델 리소스 탐색 경로 역시 기존 `turtlebot3_gazebo/models` 경로를 사용한다.
 
-### 24-3. online_async_custom.launch.py
+### 20-6. 최종 연결 관계
 
-**원본 파일**
+```
+my_world_edit.launch.py
+├── 6_gazebo/worlds/custom_world.world
+├── ros_gz_sim/launch/gz_sim.launch.py
+├── turtlebot3_gazebo/launch/
+│   └── robot_state_publisher.launch.py
+└── 8_custom_config/launch/
+    └── spawn_my_burger.launch.py
+```
 
-```text
+World 실행 구조는 기존 패키지에서 활용하고 로봇을 생성하는 Launch만 자체 패키지의 파일로 변경하였다.
+
+---
+
+## 21. spawn_my_burger.launch.py
+
+[spawn_my_burger.launch.py](./8_custom_config/launch/spawn_my_burger.launch.py)
+
+### 21-1. 파일의 역할
+
+Gazebo에서 TurtleBot3 모델을 생성하고 Gazebo와 ROS 2 사이의 Bridge를 실행하는 Launch 파일이다.
+
+주요 역할은 다음과 같다.
+
+- TurtleBot3 모델 확인
+- 로봇 모델 파일 경로 설정
+- 로봇 초기 위치 설정
+- Gazebo 내부에 로봇 생성
+- ROS-Gazebo Bridge 실행
+
+### 21-2. 로봇 모델 설정
+
+```python
+TURTLEBOT3_MODEL = os.environ['TURTLEBOT3_MODEL']
+
+model_folder = 'turtlebot3_' + TURTLEBOT3_MODEL
+```
+
+최상위 Launch에서 `TURTLEBOT3_MODEL`을 `burger`로 설정하였으므로 다음 모델 폴더를 사용하게 된다.
+
+```
+turtlebot3_burger
+```
+
+### 21-3. SDF 파일의 참조 경로 변경
+
+기존에는 시스템 패키지에 설치된 모델 파일을 사용하였다.
+
+```
+/opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
+```
+
+이를 자체 패키지의 모델 파일을 참조하도록 변경하였다.
+
+```python
+urdf_path = os.path.join(
+    get_package_share_directory('8_custom_config'),
+    'models',
+    model_folder,
+    'model.sdf'
+)
+```
+
+변수명은 `urdf_path`이지만 실제 참조하는 파일은 SDF 형식의 `model.sdf`이다.
+
+최종적으로 다음 파일을 사용한다.
+
+```
+8_custom_config/models/turtlebot3_burger/model.sdf
+```
+
+이제 LiDAR Noise, 센서 설정 및 물리 모델의 설정을 자체 패키지에서 관리할 수 있다.
+
+### 21-4. 로봇 생성
+
+```python
+start_gazebo_ros_spawner_cmd = Node(
+    package='ros_gz_sim',
+    executable='create',
+    arguments=[
+        '-name', TURTLEBOT3_MODEL,
+        '-file', urdf_path,
+        '-x', x_pose,
+        '-y', y_pose,
+        '-z', '0.01'
+    ],
+    output='screen',
+)
+```
+
+`ros_gz_sim`의 `create` Executable을 이용해 지정한 모델을 Gazebo에 생성한다.
+
+초기 위치는 상위 Launch인 `my_world_edit.launch.py`에서 전달받는다.
+
+### 21-5. Bridge 설정
+
+Gazebo와 ROS 2는 서로 다른 통신 및 Message 구조를 사용하기 때문에 데이터를 전달하기 위한 Bridge가 필요하다.
+
+현재 코드의 Bridge 설정 경로는 다음과 같다.
+
+```python
+bridge_params = os.path.join(
+    get_package_share_directory('turtlebot3_gazebo'),
+    'params',
+    model_folder+'_bridge.yaml'
+)
+```
+
+해당 설정을 이용하여 Bridge Node를 실행한다.
+
+```python
+start_gazebo_ros_bridge_cmd = Node(
+    package='ros_gz_bridge',
+    executable='parameter_bridge',
+    arguments=[
+        '--ros-args',
+        '-p',
+        f'config_file:={bridge_params}',
+    ],
+    output='screen',
+)
+```
+
+현재 저장된 코드에서는 로봇 모델의 참조 경로만 자체 패키지로 변경하였으며 Bridge 설정은 기존 시스템 패키지를 사용하고 있다.
+
+```
+spawn_my_burger.launch.py
+├── 자체 패키지
+│   └── models/turtlebot3_burger/model.sdf
+└── 시스템 패키지
+    └── turtlebot3_gazebo/params/
+        └── turtlebot3_burger_bridge.yaml
+```
+
+Bridge YAML 파일은 `8_custom_config/config`에도 복사되어 있지만 현재 Launch에서는 참조하지 않는다.
+
+TurtleBot3 Burger가 아닌 모델을 사용하는 경우에는 Camera Image Bridge도 추가로 실행하도록 구성되어 있다. 이번 실습에서는 Burger 모델을 사용하므로 해당 Image Bridge는 실행하지 않는다.
+
+---
+
+## 22. online_async_custom.launch.py
+
+[online_async_custom.launch.py](./8_custom_config/launch/online_async_custom.launch.py)
+
+### 22-1. 파일의 역할
+
+SLAM Toolbox를 실행하고 지도 작성과 위치 추정에 필요한 Parameter를 불러오는 Launch 파일이다.
+
+원본 파일:
+
+```
 /opt/ros/jazzy/share/slam_toolbox/launch/online_async_launch.py
 ```
 
-**현재 파일**
+기존 SLAM Toolbox의 실행 구조는 유지하고 YAML 파일의 참조 경로를 변경하였다.
 
-```text
-8_custom_config/launch/online_async_custom.launch.py
+### 22-2. SLAM Parameter 경로 수정
+
+기존에는 SLAM Toolbox 패키지 내부의 설정 파일을 사용하였다.
+
+```
+/opt/ros/jazzy/share/slam_toolbox/config/mapper_params_online_async.yaml
 ```
 
-이 파일은 실제 SLAM Toolbox Node를 실행하고 SLAM에 사용할 Parameter를 불러오는 역할을 한다.
-
-기존 Launch 파일은 SLAM Toolbox 패키지 내부의 YAML 파일을 참조한다.
-
-```text
-slam_toolbox/launch/online_async_launch.py
-                    ↓
-slam_toolbox/config/mapper_params_online_async.yaml
-```
-
-이를 현재 패키지의 설정 파일을 참조하도록 변경하였다.
+이를 자체 패키지에서 관리하는 YAML 파일로 변경하였다.
 
 ```python
-slam_params_file = os.path.join(
+declare_slam_params_file_cmd = DeclareLaunchArgument(
+    'slam_params_file',
+    default_value=os.path.join(
+        get_package_share_directory("8_custom_config"),
+        'config',
+        'mapper_params_online_async.yaml'
+    ),
+    description='Full path to the ROS2 parameters file to use for the slam_toolbox node'
+)
+```
+
+`slam_params_file`의 기본 경로가 자체 패키지의 Config 파일을 가리키도록 변경한 것이다.
+
+### 22-3. LifecycleNode
+
+SLAM Toolbox는 `LifecycleNode`를 이용하여 실행한다.
+
+```python
+start_async_slam_toolbox_node = LifecycleNode(
+    parameters=[
+        slam_params_file,
+        {
+            'use_lifecycle_manager': use_lifecycle_manager,
+            'use_sim_time': use_sim_time
+        }
+    ],
+    package='slam_toolbox',
+    executable='async_slam_toolbox_node',
+    name='slam_toolbox',
+    output='screen',
+    namespace=''
+)
+```
+
+실제 SLAM 알고리즘을 새롭게 구현하는 것이 아니라 기존 SLAM Toolbox의 Executable을 실행하면서 자체 설정 파일을 전달한다.
+
+### 22-4. Lifecycle 관련 설정
+
+| Launch Argument | 기본값 | 역할 |
+|---|---|---|
+| autostart | true | 자동 초기화 및 활성화 |
+| use_lifecycle_manager | false | 외부 Lifecycle Manager 사용 여부 |
+| use_sim_time | true | 시뮬레이션 시간 사용 |
+| slam_params_file | 자체 YAML 경로 | SLAM Parameter 파일 지정 |
+
+기본 설정에서는 외부 Lifecycle Manager를 사용하지 않고 Configure 및 Activate 과정이 자동으로 진행되도록 구성되어 있다.
+
+```
+LifecycleNode
+      ↓
+Configure
+      ↓
+Inactive
+      ↓
+Activate
+      ↓
+Active
+```
+
+### 22-5. 최종 연결 관계
+
+```
+online_async_custom.launch.py
+              ↓
+8_custom_config/config/
+mapper_params_online_async.yaml
+              ↓
+slam_toolbox/
+async_slam_toolbox_node
+              ↓
+Mapping & Localization
+```
+
+이후 지도 해상도와 Scan Matching 등의 설정을 변경할 때 시스템 파일이 아닌 자체 패키지의 YAML 파일을 수정할 수 있다.
+
+---
+
+## 23. Custom Config의 Config 및 Model 파일
+
+### 23-1. mapper_params_online_async.yaml
+
+[mapper_params_online_async.yaml](./8_custom_config/config/mapper_params_online_async.yaml)
+
+SLAM Toolbox에서 사용할 좌표계, 센서 Topic, 지도 해상도 및 Optimization 관련 Parameter를 관리한다.
+
+**좌표계 및 센서 설정**
+
+```yaml
+odom_frame: odom
+map_frame: map
+base_frame: base_footprint
+scan_topic: /scan
+mode: mapping
+```
+
+| Parameter | 역할 |
+|---|---|
+| odom_frame | 상대 이동 추정 좌표계 |
+| map_frame | 지도 기준 좌표계 |
+| base_frame | 로봇의 기준 좌표계 |
+| scan_topic | 입력 LaserScan Topic |
+| mode | SLAM 동작 모드 |
+
+**지도 및 Scan 처리 설정**
+
+```yaml
+transform_publish_period: 0.02
+map_update_interval: 5.0
+resolution: 0.05
+
+minimum_time_interval: 0.1
+minimum_travel_distance: 0.05
+minimum_travel_heading: 0.05
+
+transform_timeout: 0.2
+tf_buffer_duration: 30.0
+```
+
+| Parameter | 설정값 | 역할 |
+|---|---:|---|
+| transform_publish_period | 0.02 | Transform 발행 주기 |
+| map_update_interval | 5.0 | 지도 갱신 간격 |
+| resolution | 0.05 | 지도 해상도 |
+| minimum_time_interval | 0.1 | Scan 처리 최소 시간 간격 |
+| minimum_travel_distance | 0.05 | 최소 이동 거리 기준 |
+| minimum_travel_heading | 0.05 | 최소 회전량 기준 |
+| transform_timeout | 0.2 | Transform 대기 시간 |
+| tf_buffer_duration | 30.0 | TF Buffer 유지 시간 |
+
+**Scan Matching 및 Loop Closure 설정**
+
+```yaml
+use_scan_matching: true
+use_scan_barycenter: true
+scan_buffer_size: 10
+
+do_loop_closing: true
+loop_search_maximum_distance: 3.0
+loop_match_minimum_chain_size: 10
+```
+
+Scan Matching을 이용하여 위치를 추정하고 Loop Closure를 통해 이전에 방문한 장소와의 제약 관계를 활용한다.
+
+**Optimization Solver**
+
+```yaml
+solver_plugin: solver_plugins::CeresSolver
+ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+ceres_preconditioner: SCHUR_JACOBI
+ceres_trust_strategy: LEVENBERG_MARQUARDT
+```
+
+CeresSolver를 이용하여 SLAM에서 구성한 제약 관계를 최적화하도록 설정되어 있다.
+
+### 23-2. turtlebot3_burger_bridge.yaml
+
+[turtlebot3_burger_bridge.yaml](./8_custom_config/config/turtlebot3_burger_bridge.yaml)
+
+Gazebo와 ROS 2 사이에서 전달할 Topic 및 Message Type과 데이터 전달 방향을 정의한다.
+
+```
+Gazebo Sensor / Plugin
+          ↕
+Gazebo Transport
+          ↕
+ROS-Gazebo Bridge
+          ↕
+ROS 2 Topics
+```
+
+실제 복사한 YAML 파일에는 다음 Topic들이 등록되어 있다.
+
+| Topic | ROS 2 Message Type | 방향 |
+|---|---|---|
+| clock | rosgraph_msgs/msg/Clock | Gazebo → ROS 2 |
+| joint_states | sensor_msgs/msg/JointState | Gazebo → ROS 2 |
+| odom | nav_msgs/msg/Odometry | Gazebo → ROS 2 |
+| tf | tf2_msgs/msg/TFMessage | Gazebo → ROS 2 |
+| cmd_vel | geometry_msgs/msg/TwistStamped | ROS 2 → Gazebo |
+| imu | sensor_msgs/msg/Imu | Gazebo → ROS 2 |
+| scan | sensor_msgs/msg/LaserScan | Gazebo → ROS 2 |
+
+예를 들어 LiDAR 데이터의 연결은 다음과 같이 설정되어 있다.
+
+```yaml
+- ros_topic_name: "scan"
+  gz_topic_name: "scan"
+  ros_type_name: "sensor_msgs/msg/LaserScan"
+  gz_type_name: "gz.msgs.LaserScan"
+  direction: GZ_TO_ROS
+```
+
+Gazebo의 LiDAR 데이터를 ROS 2의 LaserScan Message로 전달하도록 정의한 것이다.
+
+반대로 `/cmd_vel`은 ROS 2에서 발행한 속도 명령을 Gazebo의 구동 시스템으로 전달한다.
+
+현재 Spawn Launch는 시스템 패키지의 Bridge 설정을 참조하고 있으므로 위 자체 YAML 파일은 복사 및 설치 대상으로만 관리하고 있다.
+
+### 23-3. model.sdf
+
+[model.sdf](./8_custom_config/models/turtlebot3_burger/model.sdf)
+
+Gazebo에서 사용할 로봇의 물리 모델 및 센서 설정을 정의한다.
+
+- 로봇 몸체 및 바퀴 구조
+- 센서 장착 위치
+- 충돌 및 물리 정보
+- LiDAR 측정 주기와 Noise
+- IMU 측정 주기와 Noise
+- Differential Drive Plugin
+- Odometry 및 TF 발행 설정
+
+최종 모델 파일에서 확인한 주요 설정:
+
+| 항목 | 설정값 |
+|---|---:|
+| LiDAR Update Rate | 5Hz |
+| LiDAR Noise Standard Deviation | 0.01 |
+| IMU Update Rate | 200Hz |
+| Odometry Publisher Frequency | 30Hz |
+
+LiDAR 센서의 Noise 설정은 다음과 같다.
+
+```xml
+<noise>
+    <type>gaussian</type>
+    <mean>0.0</mean>
+    <stddev>0.01</stddev>
+</noise>
+```
+
+Differential Drive Plugin에서는 Odometry와 TF 관련 설정을 관리한다.
+
+```xml
+<odom_topic>odom</odom_topic>
+<frame_id>odom</frame_id>
+<odom_publisher_frequency>30</odom_publisher_frequency>
+<tf_topic>/tf</tf_topic>
+```
+
+최종 Custom Config에서는 EKF를 사용하지 않으므로 Gazebo의 기존 Odometry 및 TF 발행 구조를 유지한다.
+
+### 23-4. ekf.yaml
+
+[ekf.yaml](./8_custom_config/config/ekf.yaml)
+
+7번 Sensor Fusion 패키지에서 작성한 설정 파일을 가져온 것이다.
+
+최종 Custom SLAM Launch에는 EKF Node가 포함되지 않으므로 이번 실행 구조에서는 사용하지 않는다.
+
+---
+
+## 24. Custom Config 전체 파일 연결 관계
+
+이번 실습에서 가장 중요한 부분은 각각의 파일이 어떤 역할을 하며 어떤 파일을 참조하는지 파악하는 것이다.
+
+### 24-1. Launch 및 설정 파일 연결 구조
+
+```mermaid
+flowchart TD
+    A["custom_slam.launch.py"]
+
+    A --> B["my_world_edit.launch.py"]
+    A --> C["online_async_custom.launch.py"]
+    A --> D["RViz2<br/>example.rviz"]
+    A --> E["3_lidar<br/>Obstacle Avoidance"]
+
+    B --> F["6_gazebo<br/>custom_world.world"]
+    B --> G["ros_gz_sim<br/>gz_sim.launch.py"]
+    B --> H["turtlebot3_gazebo<br/>robot_state_publisher.launch.py"]
+    B --> I["spawn_my_burger.launch.py"]
+
+    I --> J["8_custom_config<br/>model.sdf"]
+    I --> K["turtlebot3_gazebo<br/>bridge.yaml"]
+
+    C --> L["8_custom_config<br/>mapper_params_online_async.yaml"]
+    C --> M["async_slam_toolbox_node"]
+
+    L -. Parameter .-> M
+```
+
+### 24-2. 파일별 역할과 참조 관계
+
+| 파일 | 역할 | 참조 대상 |
+|---|---|---|
+| custom_slam.launch.py | 전체 실행 관리 | World Launch, SLAM Launch, RViz2, 주행 Node |
+| my_world_edit.launch.py | Gazebo 환경 실행 | World 파일, Gazebo Launch, Robot State Publisher, Spawn Launch |
+| spawn_my_burger.launch.py | 로봇 생성 및 Bridge 실행 | SDF 모델, 시스템 Bridge YAML |
+| online_async_custom.launch.py | SLAM Toolbox 실행 | 자체 SLAM Parameter |
+| custom_world.world | 시뮬레이션 환경 정의 | 6_gazebo에서 관리 |
+| model.sdf | 로봇 및 센서 모델 정의 | 8_custom_config에서 관리 |
+| mapper_params_online_async.yaml | SLAM 관련 설정 | SLAM Toolbox Node에서 사용 |
+| turtlebot3_burger_bridge.yaml | Gazebo와 ROS 2 간 통신 설정 | 자체 복사본은 현재 미사용 |
+| ekf.yaml | EKF Sensor Fusion 설정 | 최종 Launch에서 미사용 |
+
+### 24-3. ROS 2 데이터 흐름
+
+```mermaid
+flowchart TD
+    A["Obstacle Avoidance Node"]
+    B["ROS-Gazebo Bridge"]
+    C["Gazebo TurtleBot3"]
+    D["LiDAR"]
+    E["Differential Drive"]
+    F["SLAM Toolbox"]
+    G["Occupancy Grid Map"]
+    H["map → odom TF"]
+    I["RViz2"]
+
+    A -->|"/cmd_vel"| B
+    B --> C
+
+    C --> D
+    C --> E
+
+    D --> B
+    E --> B
+
+    B -->|"/scan"| A
+    B -->|"/scan"| F
+    B -->|"Odometry 관련 TF"| F
+
+    F --> G
+    F --> H
+
+    G --> I
+    H --> I
+```
+
+장애물 회피 Node에서 속도 명령을 발행하면 ROS-Gazebo Bridge를 통해 Gazebo의 로봇으로 전달된다.
+
+로봇이 이동하면서 생성한 LiDAR와 Odometry 정보는 다시 ROS 2로 전달된다.
+
+SLAM Toolbox는 LaserScan 및 Odometry 관련 TF를 이용하여 위치 추정과 지도 작성을 수행한다.
+
+RViz2에서는 작성된 지도와 로봇의 위치, 센서 데이터를 확인할 수 있다.
+
+### 24-4. 파일 경로 탐색 방식
+
+이번 Launch 파일에서는 두 가지 패키지 경로 탐색 방식을 사용하였다.
+
+**FindPackageShare와 PathJoinSubstitution**
+
+```python
+PathJoinSubstitution([
+    FindPackageShare('8_custom_config'),
+    'launch',
+    'my_world_edit.launch.py'
+])
+```
+
+Launch 시스템에서 실행 과정에 필요한 경로를 평가하는 Substitution 방식이다.
+
+**get_package_share_directory와 os.path.join**
+
+```python
+os.path.join(
     get_package_share_directory('8_custom_config'),
     'config',
     'mapper_params_online_async.yaml'
 )
 ```
 
-변경 후:
+Python 코드에서 패키지의 설치 경로를 직접 구한 뒤 파일 경로를 연결하는 방식이다.
 
-```text
-online_async_custom.launch.py
-              ↓
-8_custom_config/config/mapper_params_online_async.yaml
-              ↓
-SLAM Toolbox Node
-```
+| 파일 | 사용 방식 |
+|---|---|
+| my_slam.launch.py | FindPackageShare, PathJoinSubstitution |
+| sensor_fusion_slam.launch.py | FindPackageShare, PathJoinSubstitution |
+| custom_slam.launch.py | FindPackageShare, PathJoinSubstitution |
+| my_world.launch.py | get_package_share_directory, os.path.join |
+| my_world_edit.launch.py | get_package_share_directory, os.path.join |
+| spawn_my_burger.launch.py | get_package_share_directory, os.path.join |
+| online_async_custom.launch.py | get_package_share_directory, os.path.join |
 
-이후 지도 해상도, Scan Matching 관련 기준, Loop Closure 등의 설정을 변경할 때 시스템 파일이 아닌 현재 패키지 내부의 YAML 파일을 수정할 수 있다.
-
-### 24-4. spawn_my_burger.launch.py
-
-**원본 파일**
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/launch/spawn_turtlebot3.launch.py
-```
-
-**현재 파일**
-
-```text
-8_custom_config/launch/spawn_my_burger.launch.py
-```
-
-Gazebo World 내부에 TurtleBot3 Burger를 생성하는 Launch 파일이다.
-
-주요 역할은 다음과 같다.
-
-- TurtleBot3 모델 선택
-- 로봇 모델 파일 경로 설정
-- 로봇의 초기 위치 및 방향 설정
-- Gazebo 내부에 로봇 생성
-- Gazebo와 ROS 2의 Bridge 관련 설정 연결
-
-기존 Spawn Launch에서는 시스템에 설치된 TurtleBot3 Burger 모델을 불러온다.
-
-```text
-/opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger/model.sdf
-```
-
-현재 패키지에서 직접 모델을 관리하도록 경로를 변경한다.
-
-```python
-model_path = os.path.join(
-    get_package_share_directory('8_custom_config'),
-    'models',
-    'turtlebot3_burger',
-    'model.sdf'
-)
-```
-
-이제 LiDAR Noise나 로봇 모델의 물리적 설정을 변경할 때 현재 패키지의 `model.sdf`를 수정할 수 있다.
-
-Bridge 설정 역시 현재 패키지의 YAML 파일을 사용하려면 Spawn Launch에서 다음 경로를 참조하도록 연결해야 한다.
-
-```python
-bridge_params = os.path.join(
-    get_package_share_directory('8_custom_config'),
-    'config',
-    'turtlebot3_burger_bridge.yaml'
-)
-```
-
-Bridge 파일을 복사했더라도 기존 시스템 경로를 그대로 참조하고 있다면 현재 패키지의 Bridge 설정은 적용되지 않는다.
-
-실제 Spawn Launch의 Bridge Parameter 참조 위치까지 확인해야 한다.
+두 방식 모두 특정 컴퓨터의 설치 경로를 직접 작성하는 것보다 패키지 위치를 기준으로 파일을 찾기 편하다.
 
 ---
 
-## 25. Custom Config의 설정 파일별 역할
+## 25. setup.py와 glob()
 
-### 25-1. mapper_params_online_async.yaml
+[8_custom_config/setup.py](./8_custom_config/setup.py)
 
-SLAM Toolbox의 실행 및 지도 작성에 필요한 설정을 관리한다.
+### 25-1. data_files
 
-주요 설정:
+ROS 2의 Python 패키지에서 Launch, YAML, SDF 등의 파일은 일반 Python Node와 다르게 관리한다.
 
-- `map_frame`, `odom_frame`, `base_frame`
-- `scan_topic`
-- `resolution`
-- `minimum_time_interval`
-- `minimum_travel_distance`
-- `minimum_travel_heading`
-- Scan Matching 및 Loop Closure 관련 Parameter
+`setup.py`의 `data_files`는 빌드 및 설치 과정에서 패키지의 Share 디렉토리에 함께 설치할 파일을 정의한다.
 
-연결 관계:
+각 항목은 다음과 같은 Tuple 구조를 가진다.
 
-```text
-online_async_custom.launch.py
-              ↓
-mapper_params_online_async.yaml
-              ↓
-SLAM Toolbox
-              ↓
-Map & Pose Estimation
+```
+(설치할 경로, 설치할 파일 목록)
 ```
 
-지도 해상도와 SLAM의 Scan 처리 기준을 변경하는 경우 해당 파일을 수정한다.
-
-### 25-2. turtlebot3_burger_bridge.yaml
-
-Gazebo와 ROS 2 사이의 데이터 전달 방식을 설정하는 파일이다.
-
-```text
-Gazebo
- ├── LiDAR
- ├── IMU
- └── Differential Drive
-          ↕
-        Bridge
-          ↕
-ROS 2 Topics
-```
-
-어떤 Gazebo 데이터를 ROS 2로 전달할지, ROS 2의 제어 명령을 Gazebo로 어떻게 전달할지를 설정한다.
-
-Sensor Fusion을 적용할 때에는 기존 TF 발행 관계가 중복되지 않도록 Bridge 설정도 함께 고려해야 한다.
-
-### 25-3. model.sdf
-
-Gazebo에서 사용하는 실제 로봇 모델을 정의한다.
-
-- 로봇의 구조와 크기
-- 센서의 위치와 설정
-- LiDAR Noise
-- 물리적 특성
-- Differential Drive Plugin
-- Odometry 및 TF 관련 발행 설정
-
-연결 관계:
-
-```text
-spawn_my_burger.launch.py
-             ↓
-         model.sdf
-             ↓
-Gazebo TurtleBot3 Burger
-```
-
-### 25-4. ekf.yaml
-
-`robot_localization`의 EKF Node에서 사용할 센서와 상태 변수, TF 및 Filter 관련 설정을 정의한다.
-
-```text
-EKF Node
-   ↓
-ekf.yaml
-   ↓
-Wheel Odometry + IMU
-   ↓
-Filtered State Estimation
-```
-
-단, 최종 Custom Config 실습에서는 Sensor Fusion Launch를 제외하였으므로 `ekf.yaml` 파일이 존재하더라도 자동으로 EKF가 실행되는 것은 아니다.
-
-이후 Sensor Fusion을 다시 적용할 때 EKF Node와 해당 설정 파일의 연결이 필요하다.
-
----
-
-## 26. Custom Config 전체 실행 구조
-
-각 파일의 연결 관계를 정리하면 다음과 같다.
-
-```text
-ros2 launch 8_custom_config custom_slam.launch.py
-                          │
-                          │
-          ┌───────────────┴──────────────────┐
-          │                                  │
-          ▼                                  ▼
-my_world_edit.launch.py          online_async_custom.launch.py
-          │                                  │
-          │                                  ▼
-          │                    mapper_params_online_async.yaml
-          │                                  │
-          │                                  ▼
-          │                           SLAM Toolbox Node
-          │                                  │
-          ├── custom_world.world             │
-          │   (6_gazebo)                     │
-          │                                  │
-          ▼                                  │
-spawn_my_burger.launch.py                    │
-          │                                  │
-          ├── model.sdf                      │
-          │                                  │
-          ├── Bridge Config                  │
-          │                                  │
-          ▼                                  │
-    Gazebo Robot                             │
-          │                                  │
-          ├──────── LaserScan ──────────────→│
-          │                                  │
-          └──────── Odometry / TF ──────────→│
-                                             │
-                                             ▼
-                                    Map & Localization
-                                             │
-                                             ▼
-                                           RViz2
-```
-
-Bridge Config는 현재 패키지의 YAML을 사용하도록 참조 경로를 연결해야 하는 항목이다.
-
-각 파일은 서로 다른 역할을 담당한다.
-
-| 파일 | 역할 | 연결 대상 |
-|---|---|---|
-| custom_slam.launch.py | 전체 SLAM 실행 관리 | World Launch, SLAM Launch |
-| my_world_edit.launch.py | Custom World 실행 | World 파일, Spawn Launch |
-| spawn_my_burger.launch.py | 로봇 생성 | SDF 모델, Bridge 설정 |
-| online_async_custom.launch.py | SLAM Toolbox 실행 | SLAM Parameter |
-| mapper_params_online_async.yaml | SLAM 설정 | SLAM Toolbox Node |
-| turtlebot3_burger_bridge.yaml | Gazebo와 ROS 2의 통신 설정 | ROS-Gazebo Bridge |
-| model.sdf | 로봇 및 센서 모델 정의 | Gazebo |
-| ekf.yaml | Sensor Fusion 설정 | EKF Node, 최종 실행에서는 미사용 |
-
-최상위 Launch 파일에서 모든 Parameter를 직접 설정하는 것이 아니라, 각 기능을 담당하는 Launch 파일과 설정 파일을 연결하는 방식으로 구성하였다.
-
----
-
-## 27. setup.py와 glob()
-
-### 27-1. 기존 data_files 방식
-
-기존 실습에서는 설치할 파일의 이름을 하나씩 직접 작성하였다.
+기존에는 파일명을 하나씩 직접 작성하였다.
 
 ```python
 (
@@ -2207,13 +2317,11 @@ Bridge Config는 현재 패키지의 YAML을 사용하도록 참조 경로를 �
 ),
 ```
 
-이 방식은 어떤 파일이 설치 대상에 포함되는지 명확하게 확인할 수 있다.
+파일이 추가될 때마다 `setup.py`를 수정해야 한다는 불편함이 존재한다.
 
-하지만 파일이 많아지면 새로운 파일을 추가할 때마다 `setup.py`도 수정해야 한다.
+### 25-2. glob()
 
-### 27-2. glob()
-
-`glob()`은 특정 경로에서 지정한 패턴에 해당하는 파일이나 디렉토리를 찾아 리스트로 반환하는 함수이다.
+`glob()`은 특정 패턴과 일치하는 파일이나 디렉토리 경로를 찾아 리스트로 반환하는 함수이다.
 
 ```python
 from glob import glob
@@ -2223,110 +2331,105 @@ from glob import glob
 glob('launch/*.launch.py')
 ```
 
-위 코드는 `launch` 디렉토리 내부에서 파일명이 `.launch.py`로 끝나는 항목들을 찾아 리스트로 반환한다.
+위 코드는 `launch` 디렉토리에서 `.launch.py`로 끝나는 항목들을 찾아 리스트로 반환한다.
 
-```python
-[
-    'launch/custom_slam.launch.py',
-    'launch/my_world_edit.launch.py',
-    'launch/online_async_custom.launch.py',
-    'launch/spawn_my_burger.launch.py'
-]
-```
+따라서 파일명을 하나씩 직접 등록하지 않아도 해당 패턴에 일치하는 파일을 설치 대상에 포함할 수 있다.
 
-기존에 파일명을 하나씩 입력한 리스트를 `glob()`을 이용하여 자동으로 생성할 수 있다.
+### 25-3. Wildcard
 
-### 27-3. Wildcard
-
-Wildcard는 특정 문자열의 패턴을 표현할 때 사용한다.
+Wildcard는 특정 문자열의 패턴을 표현하기 위해 사용한다.
 
 | Pattern | 의미 |
 |---|---|
-| `*.py` | .py로 끝나는 모든 항목 |
-| `*.launch.py` | .launch.py로 끝나는 모든 항목 |
-| `*.yaml` | .yaml로 끝나는 모든 항목 |
-| `*` | 이름 및 확장자와 관계없이 모든 항목 |
+| *.py | .py로 끝나는 항목 |
+| *.launch.py | .launch.py로 끝나는 항목 |
+| *.yaml | .yaml로 끝나는 항목 |
+| * | 이름과 확장자에 관계없이 해당 패턴에 일치하는 항목 |
 
-Wildcard는 Python의 `glob()`뿐 아니라 `.gitignore` 및 여러 파일 관리 명령어에서도 사용된다.
+`glob()`뿐 아니라 `.gitignore`와 파일 관리 명령어 등에서도 Wildcard가 사용된다.
 
-### 27-4. Custom Config의 data_files 구성
-
-실습에서 다룬 `glob()` 기반 등록 구조는 다음과 같다.
+### 25-4. 실제 setup.py의 data_files 구성
 
 ```python
-from setuptools import setup
+from setuptools import find_packages, setup
 from glob import glob
-import os
 
 package_name = '8_custom_config'
 ```
 
 ```python
 data_files=[
-    (
-        'share/ament_index/resource_index/packages',
-        ['resource/' + package_name]
-    ),
-    (
-        'share/' + package_name,
-        ['package.xml']
-    ),
-    (
-        os.path.join('share', package_name, 'launch'),
-        glob('launch/*.launch.py')
-    ),
-    (
-        os.path.join('share', package_name, 'config'),
-        glob('config/*.yaml')
-    ),
-    (
-        os.path.join(
-            'share',
-            package_name,
-            'models',
-            'turtlebot3_burger'
-        ),
-        glob('models/turtlebot3_burger/*')
-    ),
+    ('share/ament_index/resource_index/packages',
+        ['resource/' + package_name]),
+
+    ('share/' + package_name,
+        ['package.xml']),
+
+    ('share/' + package_name + '/launch',
+        glob('launch/*.launch.py')),
+
+    ('share/' + package_name + '/config',
+        glob('config/*.yaml')),
+
+    ('share/' + package_name + '/models/turtlebot3_burger',
+        glob('models/turtlebot3_burger/*')),
 ],
 ```
 
-각 항목은 다음과 같은 Tuple 구조를 가진다.
+| glob Pattern | 설치 대상 |
+|---|---|
+| launch/*.launch.py | Launch 파일 4개 |
+| config/*.yaml | Config 파일 3개 |
+| models/turtlebot3_burger/* | 로봇 모델 파일 3개 |
 
-```text
-(설치할 위치, 설치할 파일 목록)
+빌드 이후 각 파일은 패키지의 설치 디렉토리에서 관리된다.
+
+```
+install/8_custom_config/share/8_custom_config/
+├── launch/
+├── config/
+└── models/
+    └── turtlebot3_burger/
 ```
 
-예를 들어 Launch 파일은 빌드 이후 다음 위치에서 관리된다.
+Launch에서 `get_package_share_directory('8_custom_config')`를 사용하면 해당 설치 경로를 찾을 수 있다.
 
-```text
-install/8_custom_config/share/8_custom_config/launch/
-```
+현재 패키지에는 별도로 실행할 Python Node가 없으므로 `console_scripts`는 비어 있다.
 
-`get_package_share_directory('8_custom_config')`는 빌드 및 환경 설정 이후 해당 패키지의 Share 디렉토리를 찾아 필요한 파일의 경로를 구성한다.
+### 25-5. 직접 등록과 glob() 비교
 
-Model 디렉토리에 추가적인 하위 디렉토리가 존재한다면 단순한 `glob('.../*')`만으로는 내부 파일을 재귀적으로 설치할 수 없으므로 별도의 등록이 필요하다.
-
-### 27-5. 직접 등록과 glob() 비교
-
-| 구분 | 직접 파일명 등록 | glob() 사용 |
+| 구분 | 직접 파일명 등록 | glob() |
 |---|---|---|
-| 파일 추가 | setup.py 수정 필요 | 패턴에 해당하면 자동 포함 |
-| 관리 편의성 | 파일이 많아질수록 불편 | 비교적 편리 |
-| 설치 대상 확인 | 명확함 | 패턴의 결과 확인 필요 |
-| 디버깅 | 누락 파일을 확인하기 쉬움 | 의도하지 않은 파일이 포함될 수 있음 |
+| 파일 추가 | setup.py 수정 필요 | 패턴에 일치하면 자동 포함 |
+| 관리 편의성 | 파일이 많아지면 불편 | 비교적 편리 |
+| 설치 대상 확인 | 명확함 | 패턴 결과 확인 필요 |
+| 디버깅 | 누락된 파일 확인이 쉬움 | 의도하지 않은 파일 포함 가능 |
 
-`glob()`을 사용하면 아직 개발 중인 파일이나 불필요한 파일도 패턴에 해당하는 경우 함께 포함될 수 있다.
+`glob()`을 사용하면 파일 관리가 편리하지만 개발 중인 파일이나 불필요한 파일도 패턴에 일치하면 설치 대상에 포함될 수 있다.
 
-개발 과정에서는 편의성뿐 아니라 실제 설치 대상이 무엇인지 확인할 필요가 있다.
+특히 `glob('models/turtlebot3_burger/*')`는 확장자를 제한하지 않기 때문에 해당 디렉토리에 존재하는 백업 파일도 함께 포함될 수 있다.
 
-## 28. 시스템 파일 복구 및 Custom Config 실행
+또한 일반적인 `*` 패턴은 하위 디렉토리의 내부 파일까지 재귀적으로 처리하지 않는다.
 
-### 28-1. 시스템 파일 복구
+편의성뿐 아니라 실제로 어떤 파일이 설치되는지 확인하는 과정이 필요하다.
 
-Custom Config 패키지 내부에서 필요한 파일을 관리할 수 있도록 구성한 이후에는 실험을 위해 변경했던 시스템 파일을 원본 상태로 복구한다.
+---
 
-**TurtleBot3 Burger 모델**
+## 26. 시스템 설정 복구 및 Custom Config 실행
+
+### 26-1. 시스템 파일 복구
+
+실습을 위해 수정했던 시스템 파일은 백업한 원본을 이용하여 복구한다.
+
+**SLAM Toolbox 설정**
+
+```bash
+cd /opt/ros/jazzy/share/slam_toolbox/config
+
+sudo cp mapper_params_online_async.yaml.backup mapper_params_online_async.yaml
+```
+
+**TurtleBot3 모델**
 
 ```bash
 cd /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger
@@ -2334,49 +2437,67 @@ cd /opt/ros/jazzy/share/turtlebot3_gazebo/models/turtlebot3_burger
 sudo cp model.sdf.backup model.sdf
 ```
 
-**Gazebo Bridge 설정**
+**Bridge 설정**
 
 ```bash
 cd /opt/ros/jazzy/share/turtlebot3_gazebo/params
 
-sudo cp turtlebot3_burger_bridge.yaml.backup \
-    turtlebot3_burger_bridge.yaml
+sudo cp turtlebot3_burger_bridge.yaml.backup turtlebot3_burger_bridge.yaml
 ```
 
-**SLAM Toolbox 설정**
+복구할 때에는 실제 생성한 백업 파일명과 원본 내용을 확인한 뒤 적용한다.
 
-```bash
-cd /opt/ros/jazzy/share/slam_toolbox/config
+이후 SLAM Parameter와 로봇 모델을 변경할 때에는 자체 패키지 내부의 파일을 수정하도록 구성하였다.
 
-sudo cp mapper_params_online_async.yaml.backup \
-    mapper_params_online_async.yaml
-```
-
-이후 실험 및 프로젝트 개발에 필요한 변경은 자체 패키지의 파일에 적용하도록 한다.
-
-### 28-2. 빌드 및 실행
+### 26-2. 패키지 빌드
 
 ```bash
 cd ~/robot_navigation/colcon_ws
+```
 
-colcon build --packages-select 8_custom_config
+```bash
+colcon build --packages-select 3_lidar 6_gazebo 8_custom_config
+```
 
+```bash
 source install/setup.bash
 ```
+
+`8_custom_config`는 `6_gazebo`의 World 파일을 참조하고 `3_lidar`의 주행 Node를 실행하므로 두 패키지도 함께 사용할 수 있는 상태여야 한다.
+
+### 26-3. Custom SLAM 실행
 
 ```bash
 ros2 launch 8_custom_config custom_slam.launch.py
 ```
 
-Custom Config가 기존 6번 Gazebo 패키지의 World를 참조하는 경우 해당 패키지도 정상적으로 빌드 및 설치되어 있어야 한다.
+실행하고자 하는 시스템은 다음과 같다.
 
-### 28-3. 참조 경로 및 실행 상태 확인
+```
+Custom World
+     +
+Custom TurtleBot3 Model
+     +
+Custom SLAM Parameter
+     +
+Obstacle Avoidance
+     +
+RViz2
+```
+
+### 26-4. 패키지 설치 경로 확인
 
 ```bash
 ros2 pkg prefix --share 8_custom_config
 ```
 
-현재 패키지의 설치 경로를 확인한다.
+```bash
+ls install/8_custom_config/share/8_custom_config/
+```
+
+설정 파일이 소스 디렉토리에 존재하는 것뿐 아니라 설치 디렉토리에도 정상적으로 포함되었는지 확인한다.
+
+### 26-5. 실행 상태 확인
 
 ```bash
 ros2 node list
@@ -2386,30 +2507,124 @@ ros2 topic list
 ```bash
 ros2 topic info /scan -v
 ros2 topic info /odom -v
+ros2 topic info /cmd_vel -v
 ros2 topic info /map -v
 ```
+
+TF Tree를 확인하는 명령어:
 
 ```bash
 ros2 run tf2_tools view_frames
 ```
 
-파일이 존재하지 않는다는 오류가 발생하면 다음 사항을 확인한다.
+파일을 수정한 이후 변경 내용이 반영되지 않는다면 다음 항목을 확인한다.
 
-- 원본 파일이 현재 패키지로 정상적으로 복사되었는지 확인
-- Launch 파일의 참조 패키지 및 파일명 확인
-- `os.path.join()`의 경로 구성 확인
-- `setup.py`의 `data_files` 등록 여부 확인
-- `glob()` 패턴에 해당 파일이 포함되는지 확인
-- install 디렉토리에 파일이 실제로 설치되었는지 확인
-- 수정 후 다시 빌드하고 source를 실행했는지 확인
+- Launch에서 참조하는 패키지 이름과 파일명
+- Config 및 Model 파일의 실제 저장 위치
+- setup.py의 data_files 등록 여부
+- glob() 패턴과 실제 설치 파일
+- colcon build 및 source 실행 여부
+- Publisher와 Subscriber의 Message Type 및 QoS
+- TF Tree의 연결 관계
 
-## 29. 수정 및 복사한 파일 경로 정리
+---
 
-이번 실습에서 다룬 시스템 파일의 원본 경로와 역할을 정리하였다.
+## 27. 실제 구현의 한계 및 개선 사항
+
+### 27-1. Bridge 설정의 참조 경로
+
+현재 `spawn_my_burger.launch.py`에서는 Bridge 설정을 기존 `turtlebot3_gazebo` 패키지에서 가져온다.
+
+```python
+bridge_params = os.path.join(
+    get_package_share_directory('turtlebot3_gazebo'),
+    'params',
+    model_folder+'_bridge.yaml'
+)
+```
+
+자체 패키지의 Bridge 설정까지 사용하려는 경우 다음과 같이 변경할 수 있다.
+
+```python
+bridge_params = os.path.join(
+    get_package_share_directory('8_custom_config'),
+    'config',
+    model_folder+'_bridge.yaml'
+)
+```
+
+현재 구현에서는 SDF 모델과 SLAM Parameter의 자체 관리가 이루어졌으며 Bridge의 자체 설정 연결은 추가 개선 사항으로 남아 있다.
+
+### 27-2. 주행 Node의 Executable 이름
+
+현재 SLAM 관련 Launch 파일에서는 다음 명령어를 사용하고 있다.
+
+```bash
+ros2 run 3_lidar simple_escape.py
+```
+
+하지만 [3_lidar/setup.py](../20261128/3_lidar/setup.py)에 등록된 Entry Point는 다음과 같다.
+
+```python
+'simple_escape = 3_lidar.simple_escape:main'
+```
+
+`ros2 run`에서는 Python 파일명이 아니라 Entry Point에 등록된 Executable 이름을 사용해야 한다.
+
+따라서 현재 저장소의 `setup.py`를 기준으로 실행 명령어는 다음과 같이 구성하는 것이 맞다.
+
+```bash
+ros2 run 3_lidar simple_escape
+```
+
+확인이 필요한 파일:
+
+- `5_slam/launch/my_slam.launch.py`
+- `7_sensor_fusion/launch/sensor_fusion_slam.launch.py`
+- `8_custom_config/launch/custom_slam.launch.py`
+
+### 27-3. Launch 파일의 Entry Point
+
+`5_slam/setup.py`에는 다음 Entry Point가 등록되어 있다.
+
+```python
+'my_slam.launch = launch.my_slam.launch:main'
+```
+
+`my_slam.launch.py`는 `main()`이 아닌 `generate_launch_description()`을 사용하는 Launch 파일이다.
+
+이미 `data_files`에 등록되어 있으므로 해당 Entry Point는 제거할 수 있다.
+
+일반 Python Node와 Launch 파일의 등록 및 실행 방식을 구분하여 관리해야 한다.
+
+### 27-4. 패키지 의존성
+
+현재 `8_custom_config`는 자체 패키지의 파일뿐 아니라 여러 외부 패키지의 기능을 사용한다.
+
+```
+8_custom_config
+├── 6_gazebo
+├── 3_lidar
+├── turtlebot3_gazebo
+├── ros_gz_sim
+├── ros_gz_bridge
+├── slam_toolbox
+└── rviz2
+```
+
+현재 `package.xml`에는 실제 Launch에서 사용하는 일부 외부 패키지의 의존성이 명시되어 있지 않다.
+
+기존 개발 환경에 해당 패키지가 모두 설치되어 있다면 실행할 수 있지만 다른 환경에서도 재현할 수 있도록 필요한 실행 의존성을 추가로 관리할 필요가 있다.
+
+또한 RViz2 설정과 주행 Node 실행 명령어가 개인 홈 디렉토리의 경로를 참조하고 있으므로 다른 컴퓨터에서는 해당 경로를 확인해야 한다.
+
+---
+
+## 28. 실습 파일 및 원본 경로 정리
 
 ### SLAM Toolbox
 
-```text
+```
 /opt/ros/jazzy/share/slam_toolbox/
 ├── launch/
 │   └── online_async_launch.py
@@ -2417,14 +2632,14 @@ ros2 run tf2_tools view_frames
     └── mapper_params_online_async.yaml
 ```
 
-| 파일 | 용도 및 수정 내용 |
+| 원본 파일 | 수정 및 활용 내용 |
 |---|---|
-| online_async_launch.py | SLAM Toolbox 실행, Parameter 참조 경로 변경 |
-| mapper_params_online_async.yaml | Resolution 및 Scan 처리 관련 Parameter 변경 |
+| online_async_launch.py | 자체 SLAM Parameter를 참조하도록 수정 |
+| mapper_params_online_async.yaml | 지도 해상도 및 Scan 처리 기준 변경 |
 
 ### TurtleBot3 Gazebo
 
-```text
+```
 /opt/ros/jazzy/share/turtlebot3_gazebo/
 ├── launch/
 │   ├── turtlebot3_world.launch.py
@@ -2433,78 +2648,75 @@ ros2 run tf2_tools view_frames
 │   └── turtlebot3_burger_bridge.yaml
 └── models/
     └── turtlebot3_burger/
+        ├── model-1_4.sdf
+        ├── model.config
         └── model.sdf
 ```
 
-| 파일 | 용도 및 수정 내용 |
+| 원본 파일 | 수정 및 활용 내용 |
 |---|---|
-| turtlebot3_world.launch.py | 기본 World 실행, Custom World를 참조하도록 변경 |
-| spawn_turtlebot3.launch.py | 로봇 생성, 자체 관리 모델을 참조하도록 변경 |
-| turtlebot3_burger_bridge.yaml | ROS 2와 Gazebo 간 데이터 전달 및 TF 관련 설정 |
-| model.sdf | LiDAR Noise, Differential Drive 및 로봇 모델 설정 |
+| turtlebot3_world.launch.py | Custom World 및 자체 Spawn Launch 연결 |
+| spawn_turtlebot3.launch.py | 자체 TurtleBot3 모델을 참조하도록 변경 |
+| turtlebot3_burger_bridge.yaml | Gazebo와 ROS 2의 통신 설정 분석 및 복사 |
+| model.sdf | LiDAR Noise, 센서 및 구동 설정 실습 |
 
 ### Robot Localization
 
-```text
+```
 /opt/ros/jazzy/share/robot_localization/
 └── params/
     └── ekf.yaml
 ```
 
-| 파일 | 용도 및 수정 내용 |
+| 원본 파일 | 수정 및 활용 내용 |
 |---|---|
-| ekf.yaml | Wheel Odometry 및 IMU 기반 EKF Sensor Fusion 설정 |
+| ekf.yaml | Wheel Odometry 및 IMU 기반 Sensor Fusion 설정 시도 |
 
-## 30. 실습 패키지 간 관계
+Sensor Fusion은 이번 실습에서 중단하였으므로 최종 SLAM 실행 구성에는 포함하지 않았다.
 
-```text
+## 29. 실습 패키지 정리
+
+| Package | 주요 내용 |
+|---|---|
+| [5_slam](./5_slam/) | Random Motion, SLAM 실행 자동화, 센서 Noise 실습 |
+| [6_gazebo](./6_gazebo/) | Custom World 구성 및 Gazebo Launch 수정 |
+| [7_sensor_fusion](./7_sensor_fusion/) | EKF 기반 Sensor Fusion 적용 시도 |
+| [8_custom_config](./8_custom_config/) | 자체 Launch, Config, Model 파일 관리 |
+| [map](./map/) | 작성한 지도 및 해상도 변경 결과 |
+
+```
 5_slam
- ├── Random Motion
- └── SLAM 실행 Launch
+ └── SLAM 실행 구조 구성
           │
-          │ Launch 파일 활용
-          ▼
-6_gazebo
- ├── Custom World
- └── World 실행 Launch
+6_gazebo  │
+ └── Custom World 실행
           │
-          │ World 실행 구조 활용
-          ▼
-7_sensor_fusion
- ├── ekf.yaml
- └── Sensor Fusion SLAM Launch
-          │
-          │ 설정 파일 관리 방식 활용
           ▼
 8_custom_config
- ├── Custom Launch
- ├── Config
- └── Robot Model
+ ├── 기존 Launch 구조 활용
+ ├── Custom World 연결
+ ├── 자체 SLAM Parameter 적용
+ └── 자체 TurtleBot3 모델 적용
+
+7_sensor_fusion
+ └── EKF 적용 시도 후 실습 중단
+     최종 Custom SLAM 실행에서 제외
 ```
 
-위 구조는 패키지의 개발 순서를 나타낸 것이며 모든 패키지가 실행 시 순차적으로 서로를 호출한다는 의미는 아니다.
+## 30. 학습 내용 정리
 
-| Package | 주요 학습 내용 |
-|---|---|
-| 5_slam | SLAM 실행 자동화, 고속 주행 및 센서 Noise 실험 |
-| 6_gazebo | Custom World 및 기존 Gazebo Launch 분석 |
-| 7_sensor_fusion | EKF와 Sensor Fusion, TF 중복 발행 문제 |
-| 8_custom_config | 외부 파일 복사, 경로 수정, 자체 설정 관리 |
+Occupancy Grid Map에서는 LiDAR 측정점을 단순히 누적하는 것이 아니라 각 공간의 점유 확률을 계산하여 장애물과 빈 공간을 구분한다.
 
-## 31. 학습 내용 정리
+SLAM에서는 Odometry를 통해 위치를 예측하고 Scan Matching과 Optimization을 이용하여 위치 오차를 보정하면서 지도를 작성한다.
 
-Occupancy Grid Map은 단순히 LiDAR에서 측정한 점을 표시한 지도가 아니라 각 Cell의 점유 확률을 바탕으로 공간을 분류한 지도이다.
+대칭적인 환경, 불규칙한 회전 및 센서 Noise 등은 Scan Matching과 Localization의 성능에 영향을 줄 수 있다. 지도 해상도와 Scan 처리 기준 역시 센서 성능 및 연산량을 고려하여 설정해야 한다.
 
-SLAM은 Odometry 기반 위치 예측과 센서 데이터를 이용한 위치 보정, 지도 작성 과정을 함께 수행한다. 이 과정에서 Scan Matching 및 Graph Optimization, Loop Closure 등을 통해 누적 오차를 줄일 수 있다.
+이번 실습에서는 기존 ROS 2 패키지를 사용하면서 Parameter의 변경이 로봇의 동작과 지도 작성에 어떤 영향을 주는지 확인하였다.
 
-하지만 대칭 구조, 고속 주행, 센서 Noise 및 Wheel Slip 등으로 인해 SLAM과 Localization이 실패할 수 있다는 점도 확인하였다.
+처음에는 시스템 파일을 직접 수정하였으나 이후에는 필요한 파일을 자체 패키지로 가져오고 참조 경로를 변경하여 관리하도록 구성하였다.
 
-Sensor Fusion을 통해 여러 센서의 측정값을 결합할 수 있지만, 단순히 IMU를 추가한다고 모든 위치 추정 문제가 해결되는 것은 아니었다.
+특히 Launch 파일을 수정할 때 어떤 패키지의 파일을 참조하는지, 해당 파일은 실제로 어떤 Node를 실행하고 어떤 설정을 불러오는지 확인하는 과정이 중요했다.
 
-이번 실습에서 가장 중요했던 부분은 기존 ROS 2 패키지를 직접 분석하고 필요한 파일을 자체 패키지에서 관리하는 과정이었다.
+파일을 복사하거나 setup.py에 등록하는 것만으로는 설정이 적용되지 않으며 실제 Launch에서 해당 파일을 참조해야 한다.
 
-처음에는 시스템 파일을 직접 수정하여 Parameter의 영향을 확인하였지만, 해당 방식은 다른 환경에서 실행 결과를 재현하기 어렵고 패키지 업데이트 시 변경 사항이 사라질 수 있다는 문제가 있었다.
-
-이를 해결하기 위해 기존 Launch, YAML, SDF 파일을 Custom Config 패키지로 가져오고 각 파일이 참조하는 경로를 수정하였다.
-
-단순히 Python Node를 구현하는 것뿐 아니라 패키지 사이의 의존 관계, Launch 실행 구조, 설정 파일의 참조 경로, 빌드 및 설치 과정까지 이해해야 실제 ROS 2 개발 환경에서 원하는 시스템을 구성할 수 있다.
+ROS 2 개발에서는 알고리즘 구현뿐 아니라 패키지 간 의존 관계, Launch 실행 구조, 설정 파일 및 모델의 관리, 빌드와 설치 과정에 대한 이해도 필요하다는 것을 확인하였다.
