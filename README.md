@@ -15,8 +15,10 @@ Jeon Suhyeok
 - 센서 데이터 처리 및 통신 프로토콜 이해
 - LiDAR 기반 장애물 회피 알고리즘 구현
 - ROS 2 기반 로봇 소프트웨어 개발
-- TF 및 Odometry를 이용한 로봇의 좌표계와 위치 추정
-- SLAM, Localization 및 Navigation의 원리 이해와 구현
+- TF 및 Odometry를 이용한 좌표 변환과 위치 추정
+- SLAM, Mapping, Localization 및 Navigation의 원리 이해
+- Sensor Fusion 및 SLAM Optimization
+- ROS 2 패키지 분석 및 실행 환경 커스터마이징
 
 ## Development Environment
 
@@ -30,7 +32,7 @@ Jeon Suhyeok
 | Robot Model | TurtleBot3 Burger |
 | IDE | VS Code, Arduino IDE |
 | Simulation & Visualization | Gazebo, RViz2 |
-| SLAM | SLAM Toolbox |
+| SLAM & Navigation | SLAM Toolbox, Nav2 |
 
 ## Lecture Notes
 
@@ -55,6 +57,12 @@ Jeon Suhyeok
 | 2026.11.28 | LiDAR, Gazebo, RViz2, 장애물 회피, Odometry, State Machine, Recovery Action, TF 기초 | [Notes](./20261128/README.md) |
 | 2026.11.29 | TF 좌표 변환, LiDAR 포인트 누적, SLAM Toolbox, Wheel/LiDAR Odometry, ICP, Kalman Filter, Particle Filter, AMCL | [Notes](./20261129/README.md) |
 
+### Week 4 - Mapping, SLAM Optimization & Custom Configuration
+
+| Date | Contents | README |
+|---|---|---|
+| 2026.12.05 | Occupancy Grid Map, Nav2, AMCL 실습, SLAM Optimization, Loop Closure, EKF Sensor Fusion, Custom World 및 ROS 2 패키지 커스터마이징 | [Notes](./20261205/README.md) |
+
 ## Projects
 
 ### Project #1 - LiDAR 기반 장애물 회피 및 코너 탈출
@@ -66,7 +74,7 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 - demo1 ~ demo6의 단계별 알고리즘 개선 및 실제 로봇 주행 테스트
 - 최종 구현 버전: `demo6`
 
-[Project #1 상세 README](./Project%231/README.md) | [Demo Video](./Project%231/assets/demo_video.mp4)
+[Project #1 상세 README](./Project%231/README.md)
 
 ## Repository Structure
 
@@ -78,7 +86,8 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 ├── 20261122/
 ├── 20261128/
 ├── 20261129/
-├── Project #1/
+├── 20261205/
+├── Project#1/
 └── README.md
 ```
 
