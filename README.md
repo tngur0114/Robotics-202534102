@@ -2,6 +2,10 @@
 Jeon Suhyeok
 
 
+# Robotics-202534102
+
+Jeon Suhyeok
+
 # Robotics Study
 
 로보틱스 기초 이론, 임베디드 시스템, ROS 2 기반 로봇 소프트웨어 개발, SLAM 및 자율주행에 대한 학습 내용과 실습 코드를 정리한 리포지토리입니다.
@@ -17,8 +21,10 @@ Jeon Suhyeok
 - ROS 2 기반 로봇 소프트웨어 개발
 - TF 및 Odometry를 이용한 좌표 변환과 위치 추정
 - SLAM, Mapping, Localization 및 Navigation의 원리 이해
-- Sensor Fusion 및 SLAM Optimization
+- SLAM Optimization 및 Sensor Fusion의 기초
 - ROS 2 패키지 분석 및 실행 환경 커스터마이징
+- Costmap, Global Planning 및 Local Control
+- Behavior Tree 기반 Navigation 및 Recovery Action
 
 ## Development Environment
 
@@ -57,11 +63,12 @@ Jeon Suhyeok
 | 2026.11.28 | LiDAR, Gazebo, RViz2, 장애물 회피, Odometry, State Machine, Recovery Action, TF 기초 | [Notes](./20261128/README.md) |
 | 2026.11.29 | TF 좌표 변환, LiDAR 포인트 누적, SLAM Toolbox, Wheel/LiDAR Odometry, ICP, Kalman Filter, Particle Filter, AMCL | [Notes](./20261129/README.md) |
 
-### Week 4 - Mapping, SLAM Optimization & Custom Configuration
+### Week 4 - Mapping, SLAM Optimization & Autonomous Navigation
 
 | Date | Contents | README |
 |---|---|---|
-| 2026.12.05 | Occupancy Grid Map, Nav2, AMCL 실습, SLAM Optimization, Loop Closure, EKF Sensor Fusion, Custom World 및 ROS 2 패키지 커스터마이징 | [Notes](./20261205/README.md) |
+| 2026.12.05 | Occupancy Grid Map, AMCL 실습, SLAM Optimization, Loop Closure, Sensor Fusion 기초, Custom World 및 ROS 2 패키지 커스터마이징 | [Notes](./20261205/README.md) |
+| 2026.12.07 | Nav2, Action Server, Lifecycle Node, Costmap, Global/Local Planner, Dijkstra, A*, MPPI Controller, Behavior Tree 및 Recovery Action | [Notes](./20261206/README.md) |
 
 ## Projects
 
@@ -76,6 +83,17 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 
 [Project #1 상세 README](./Project%231/README.md)
 
+### Project #2 - Behavior Tree 기반 Navigation Recovery 개선
+
+Nav2의 Behavior Tree를 수정하여 Localization 및 Navigation 실패 상황에서의 Recovery Action을 개선하는 프로젝트.
+
+- 기존 Nav2 Behavior Tree 분석
+- Groot2를 이용한 Recovery 구조 수정
+- 초기 Pose 오류 및 추가 장애물 상황에서 복구 성능 비교
+- 진행 상태: 개발 예정
+
+[Project #2 상세 README](./Project%232/README.md)
+
 ## Repository Structure
 
 ```text
@@ -87,7 +105,9 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 ├── 20261128/
 ├── 20261129/
 ├── 20261205/
+├── 20261206/
 ├── Project#1/
+├── Project#2/
 └── README.md
 ```
 
