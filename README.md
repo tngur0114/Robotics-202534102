@@ -2,10 +2,6 @@
 Jeon Suhyeok
 
 
-# Robotics-202534102
-
-Jeon Suhyeok
-
 # Robotics Study
 
 로보틱스 기초 이론, 임베디드 시스템, ROS 2 기반 로봇 소프트웨어 개발, SLAM 및 자율주행에 대한 학습 내용과 실습 코드를 정리한 리포지토리입니다.
