@@ -28,8 +28,6 @@ Gazebo의 `custom_world`에서 다음 두 가지 실패 상황을 재현하였�
 | Behavior Tree 편집·검토 | Groot2 (호스트 Ubuntu) |
 | 렌더링 | Software Rendering (`LIBGL_ALWAYS_SOFTWARE=1`) |
 
-이번 Project#2는 개인용 컴퓨터로 작업을 함으로써, 다음과 같이 Docker을 이용해 기존 Humble 환경을 해치지 않고 Jazzy 환경을 사용해 개발을 완료하였다.
-
 Docker 컨테이너 `project02_jazzy`에서 Gazebo와 RViz2를 실행하고, 호스트의 `robot_navigation_jazzy` 폴더를 컨테이너의 `/home/project02/robot_navigation`에 연결하여 작업하였다. Groot2에서 확인하는 XML과 Nav2가 사용하는 소스 파일을 공유하므로 기존 Humble 작업공간을 변경하지 않고 Jazzy 환경에서 실험할 수 있었다.
 
 필수 소프트웨어는 ROS 2 Jazzy, Nav2, TurtleBot3 Gazebo, ROS-Gazebo 연동 패키지, RViz2, Robot State Publisher 및 colcon이다. 소프트웨어 렌더링은 본 실험 환경에서 Gazebo/RViz2 창을 안정적으로 실행하기 위해 사용하였다.
@@ -252,7 +250,6 @@ STEP 1 Costmap을 사용하여 정상 주행을 먼저 테스트한 결과 0회 
 ```text
 Project#2/
 ├── README.md
-├── .gitignore
 ├── assets/
 │   ├── bt_baseline.png
 │   ├── bt_improved_relocalization.png
@@ -292,93 +289,78 @@ Project#2/
 | 파일 또는 폴더 | 역할 및 주요 설명 |
 |---|---|
 | [`6_gazebo/worlds/custom_world.world`](colcon_ws/src/6_gazebo/worlds/custom_world.world) | 벽과 원기둥 등 정적 장애물이 정의된 Gazebo 시뮬레이션 World. `9_navigation`에서 World를 불러오기 위해 필요하다. |
-| `6_gazebo/launch/my_world.launch.py` | 기존 수업의 Gazebo 실행 파일. 최종 시연에서는 아래 `9_navigation` Launch를 사용한다. |
+| [`6_gazebo/launch/my_world.launch.py`](colcon_ws/src/6_gazebo/launch/my_world.launch.py) | 기존 수업의 Gazebo 실행 파일. 최종 시연에서는 아래 `9_navigation` Launch를 사용한다. |
 | [`9_navigation/launch/my_nav_world.launch.py`](colcon_ws/src/9_navigation/launch/my_nav_world.launch.py) | Gazebo 서버·GUI, Robot State Publisher 및 TurtleBot3 생성 Launch를 구성하고 `custom_world.world`를 로드한다. |
 | [`9_navigation/launch/spawn_my_burger_edit.launch.py`](colcon_ws/src/9_navigation/launch/spawn_my_burger_edit.launch.py) | 자체 Burger SDF를 이용해 로봇을 생성하고 ROS-Gazebo Bridge를 실행한다. |
 | [`9_navigation/config/turtlebot3_burger_bridge.yaml`](colcon_ws/src/9_navigation/config/turtlebot3_burger_bridge.yaml) | Gazebo와 ROS 2 간 센서, Odometry, 시뮬레이션 시간 및 속도 명령 Topic 연결 설정. |
-| `9_navigation/models/turtlebot3_burger/` | Burger의 SDF 및 모델 설명 파일. Gazebo가 사용하는 로봇의 형상과 센서, 주행 설정을 포함한다. |
+| [`9_navigation/models/turtlebot3_burger/`](colcon_ws/src/9_navigation/models/turtlebot3_burger/) | Burger의 SDF 및 모델 설명 파일. Gazebo가 사용하는 로봇의 형상과 센서, 주행 설정을 포함한다. |
 | [`10_costmap/config/nav2_params.yaml`](colcon_ws/src/10_costmap/config/nav2_params.yaml) | 기존 수업의 Nav2/Costmap 파라미터 원본. 11번 패키지 설정을 만들기 위한 바탕이 된다. |
-| `10_costmap/launch/nav_bringup_costmap.launch.py` | 기존 수업의 Costmap 설정을 적용하여 Nav2를 실행하는 참고 Launch. 최종 시연에서는 11번 Launch를 사용한다. |
+| [`10_costmap/launch/nav_bringup_costmap.launch.py`](colcon_ws/src/10_costmap/launch/nav_bringup_costmap.launch.py) | 기존 수업의 Costmap 설정을 적용하여 Nav2를 실행하는 참고 Launch. 최종 시연에서는 11번 Launch를 사용한다. |
 | [`11_bt/behavior_trees/original/`](colcon_ws/src/11_bt/behavior_trees/original/) | 강사 제공 BT 원본 및 Node Model XML. 수정하지 않고 복구 및 비교용으로 보존한다. |
 | [`11_bt/behavior_trees/edit/nav_to.xml`](colcon_ws/src/11_bt/behavior_trees/edit/nav_to.xml) | NavigateToPose 개선 결과물. 시작 위치 오류 조건과 `RelocalizationRecovery` 분기를 포함한다. |
-| `11_bt/behavior_trees/edit/nav_thru.xml` | NavigateThroughPoses용 기본 BT 복사본. 본 프로젝트의 수정 대상이 아니므로 원본 내용 유지. |
-| `11_bt/behavior_trees/edit/nav2_tree_nodes.xml` | Groot2에서 Nav2 BT 노드의 종류 및 입력·출력 포트를 표시하기 위한 Node Model. |
+| [`11_bt/behavior_trees/edit/nav_thru.xml`](colcon_ws/src/11_bt/behavior_trees/edit/nav_thru.xml) | NavigateThroughPoses용 기본 BT 복사본. 본 프로젝트의 수정 대상이 아니므로 원본 내용 유지. |
+| [`11_bt/behavior_trees/edit/nav2_tree_nodes.xml`](colcon_ws/src/11_bt/behavior_trees/edit/nav2_tree_nodes.xml) | Groot2에서 Nav2 BT 노드의 종류 및 입력·출력 포트를 표시하기 위한 Node Model. |
 | [`11_bt/config/nav2_params.yaml`](colcon_ws/src/11_bt/config/nav2_params.yaml) | `10_costmap`의 설정을 바탕으로 생성한 패키지 기본 설정. AMCL·Planner·Controller·Behavior Server 및 Costmap을 설정하며, 두 BT 경로 파라미터는 Launch에서 경로를 주입할 자리로 정의한다. |
 | [`11_bt/launch/nav_bringup_bt.launch.py`](colcon_ws/src/11_bt/launch/nav_bringup_bt.launch.py) | Nav2의 localization/navigation Launch를 호출하고 `RewrittenYaml`을 이용하여 실제 설치된 `edit/nav_to.xml`, `edit/nav_thru.xml` 경로를 전달한다. `params_file` 인자로 시험용 설정을 선택할 수 있다. |
 | [`11_bt/setup.py`](colcon_ws/src/11_bt/setup.py) | Package share 경로에 Launch, Config, 원본 BT 및 수정 BT가 설치되도록 하는 설정. 다른 작업공간에서도 XML 경로 참조가 가능하다. |
-| `package.xml`, `setup.cfg`, `resource/`, 내부 모듈 | 각 ROS 2 Python 패키지의 의존성, 설치 정보 및 ament package 등록을 위한 구성 파일. |
+| [`package.xml`](colcon_ws/src/11_bt/package.xml), [`setup.cfg`](colcon_ws/src/11_bt/setup.cfg), [`resource/`](colcon_ws/src/11_bt/resource/), [`내부 모듈`](colcon_ws/src/11_bt/11_bt/) | 각 ROS 2 Python 패키지의 의존성, 설치 정보 및 ament package 등록을 위한 공통 구성 파일. 링크는 `11_bt`를 예시로 한다. |
 | [`experiments/costmap/step1_robot_radius.yaml`](colcon_ws/experiments/costmap/step1_robot_radius.yaml) | 최종 시연에서 사용한 별도 Nav2 설정. Local/Global `robot_radius`만 0.15 m로 변경한 설정. |
 | [`experiments/costmap/step2_inflation_radius.yaml`](colcon_ws/experiments/costmap/step2_inflation_radius.yaml) | 추가 Inflation 조정 후보. 최종 시연에는 사용하지 않았다. |
-| [`map/custom_world.yaml`](colcon_ws/map/custom_world.yaml), `custom_world.pgm` | AMCL과 Global Costmap에서 사용하는 점유 격자 지도. YAML의 해상도는 0.05 m/cell이며 지도 원점 및 이미지 위치를 지정한다. |
-| `assets/` | 실제 실험 영상, Groot2 기본·개선 BT 화면 및 최종 시연 프레임. |
+| [`map/custom_world.yaml`](colcon_ws/map/custom_world.yaml), [`custom_world.pgm`](colcon_ws/map/custom_world.pgm) | AMCL과 Global Costmap에서 사용하는 점유 격자 지도. YAML의 해상도는 0.05 m/cell이며 지도 원점 및 이미지 위치를 지정한다. |
+| [`assets/`](assets/) | 실제 실험 영상, Groot2 기본·개선 BT 화면 및 최종 시연 프레임. |
 
-## 9. 실행 및 재현 방법
+## 9. 실행 방법
 
-다음 명령은 ROS 2 Jazzy 환경에서 실행한다. `Project#2/colcon_ws`를 공백 없는 작업 경로에 두고 아래 예시 경로를 실제 위치로 변경한다. 본 실험에서는 Docker의 `/home/project02/robot_navigation/colcon_ws`를 사용하였다.
+실제 실험은 Docker ROS 2 Jazzy 환경에서 `/home/project02/robot_navigation/colcon_ws`를 작업공간으로 사용하였다. GitHub에서 이 프로젝트를 내려받아 실행하는 경우, 저장소 최상위 폴더에서 `cd 'Project#2/colcon_ws'`로 이동하고 아래 각 `cd` 경로를 해당 작업공간의 실제 위치로 바꾸어 실행한다.
 
 ### 9.1 빌드
 
+실제 시연에 사용한 Docker 환경에서의 명령이다.
+
 ```bash
-cd "$HOME/Robotics-202534102/Project#2/colcon_ws"
+cd /home/project02/robot_navigation/colcon_ws
 source /opt/ros/jazzy/setup.bash
 colcon build --symlink-install
 source install/setup.bash
 ```
 
-수업의 숫자로 시작하는 패키지 이름 때문에 ROS 패키지명 규칙 경고가 나타날 수 있으나 본 환경에서는 네 패키지가 모두 빌드되는 것을 확인하였다.
+수업 패키지 이름에 관한 ROS 명명 규칙 경고가 표시될 수 있으나, 실제 Jazzy 환경에서 모든 패키지 빌드에 성공하였다.
 
-### 9.2 Gazebo — 터미널 1
+### 9.2 시뮬레이션 실행
+
+Gazebo, RViz2, Nav2를 별도의 Jazzy 터미널에서 순서대로 실행한다. 각각 같은 작업공간으로 이동한 뒤 공통 환경 설정을 수행한다.
 
 ```bash
-cd "$HOME/Robotics-202534102/Project#2/colcon_ws"
+cd /home/project02/robot_navigation/colcon_ws
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
+```
+
+**터미널 1 — Gazebo**
+
+```bash
 export TURTLEBOT3_MODEL=burger
 LIBGL_ALWAYS_SOFTWARE=1 ros2 launch 9_navigation my_nav_world.launch.py
 ```
 
-### 9.3 RViz2 — 터미널 2
+**터미널 2 — RViz2**
 
 ```bash
-source /opt/ros/jazzy/setup.bash
 LIBGL_ALWAYS_SOFTWARE=1 rviz2 -d /opt/ros/jazzy/share/nav2_bringup/rviz/nav2_default_view.rviz
 ```
 
-### 9.4 Nav2 및 개선된 BT — 터미널 3
+**터미널 3 — Nav2 및 개선된 BT**
 
 ```bash
-cd "$HOME/Robotics-202534102/Project#2/colcon_ws"
-source /opt/ros/jazzy/setup.bash
-source install/setup.bash
 ros2 launch 11_bt nav_bringup_bt.launch.py \
   map:="$(pwd)/map/custom_world.yaml" \
   params_file:="$(pwd)/experiments/costmap/step1_robot_radius.yaml" \
   use_sim_time:=true autostart:=true
 ```
 
-`params_file`을 생략하면 패키지의 기본 Costmap 설정(로봇 반경 0.22 m)을 사용한다. 위 명령은 시연과 동일한 STEP 1 설정을 사용한다. 세 프로그램의 실행이 완료된 후 RViz2의 Navigation과 Localization이 활성 상태인지 확인한다.
+STEP 1 파라미터는 최종 시연에 사용한 설정이며, `params_file`을 생략하면 기본 Costmap 설정을 사용한다.
 
-별도 Jazzy 터미널에서 실제 BT 경로와 Costmap 설정을 확인할 수 있다.
-
-```bash
-source /opt/ros/jazzy/setup.bash
-cd "$HOME/Robotics-202534102/Project#2/colcon_ws"
-source install/setup.bash
-ros2 lifecycle get /bt_navigator
-ros2 param get /bt_navigator default_nav_to_pose_bt_xml
-ros2 param get /local_costmap/local_costmap robot_radius
-ros2 param get /global_costmap/global_costmap robot_radius
-```
-
-BT 경로의 끝에 `11_bt/behavior_trees/edit/nav_to.xml`이 표시되고 두 Costmap의 로봇 반경이 각각 0.15 m이면 시연 설정이 적용된 것이다.
-
-### 9.5 실험 및 Groot2
-
-1. `2D Pose Estimate`로 올바른 위치를 설정하고 정상 목표 주행을 확인한다.
-2. 위치 추정 실험에서는 실제 위치 또는 방향과 다른 Initial Pose를 지정하고 새로운 Goal을 한 번 설정한다. Recovery 도중 초기 위치나 목표를 수동으로 재설정하지 않는다.
-3. 장애물 실험에서는 정상 위치 추정 상태에서 Goal을 설정하고, 주행 경로 주변에 Gazebo 장애물을 추가한다. 우회할 수 있는 공간을 남겨 두고 장애물 인식, 추가 복구, 경로 재계획 및 Goal 도달을 관찰한다.
-4. 재시험할 때 동일한 초기 상태가 필요한 경우 Nav2 → RViz2 → Gazebo 순서로 종료하고 다시 실행한다.
-5. Groot2에서 `edit/nav2_tree_nodes.xml`을 먼저 연 뒤 `edit/nav_to.xml`을 열면 수정된 트리를 확인할 수 있다. Editor의 빈 XML 포트 제외 옵션을 활성화하고 원본 BT는 수정하지 않는다.
+RViz2에서 Navigation과 Localization이 활성화되면 `2D Pose Estimate`로 초기 위치를 설정하고 `Nav2 Goal`로 목표를 지정한다. 실패 상황의 재현은 7절 실험 과정과 동일하게 수행한다. Groot2에서 트리를 확인할 때는 `nav2_tree_nodes.xml`을 먼저 읽어들인 뒤 `nav_to.xml`을 연다.
 
 ## 10. 결론
 
