@@ -81,12 +81,14 @@ ESP32와 2D LiDAR를 이용한 4륜 이동 로봇의 장애물 회피 및 코너
 
 ### Project #2 - Behavior Tree 기반 Navigation Recovery 개선
 
-Nav2의 Behavior Tree를 수정하여 Localization 및 Navigation 실패 상황에서의 Recovery Action을 개선하는 프로젝트.
+Nav2의 Behavior Tree를 수정하여 Localization 및 Navigation 실패 상황에서의 Recovery Action을 개선하였다.
 
-- 기존 Nav2 Behavior Tree 분석
-- Groot2를 이용한 Recovery 구조 수정
-- 초기 Pose 오류 및 추가 장애물 상황에서 복구 성능 비교
-- 진행 상태: 개발 예정
+- 기존 Nav2 Behavior Tree 분석 및 한계점 도출
+- Costmap Parameter Tuning
+- Groot2를 이용한 Behavior Tree 수정
+- AMCL 재초기화 기반 Relocalization Recovery 구현
+- 초기 Pose 오류 및 추가 장애물 상황에서 목표 도달 확인
+- 진행 상태: **개발 및 시연 완료**
 
 [Project #2 상세 README](./Project%232/README.md)
 
