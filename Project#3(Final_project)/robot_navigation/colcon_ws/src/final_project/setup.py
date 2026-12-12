@@ -13,6 +13,10 @@ setup(
         ('share/' + package_name + '/config', glob('config/*.yaml')),
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
         ('share/' + package_name + '/urdf', glob('urdf/*.urdf')),
+        (
+            'share/' + package_name + '/models/turtlebot3_burger',
+            glob('models/turtlebot3_burger/*.sdf'),
+        ),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -24,6 +28,8 @@ setup(
     entry_points={
         'console_scripts': [
             'simple_escape = final_project.simple_escape:main',
+            'initial_pose_publisher = final_project.initial_pose_publisher:main',
+            'narrow_room_tour = final_project.narrow_room_tour:main',
         ],
     },
 )

@@ -74,7 +74,84 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 
 ### Narrow World Navigation
 
-동서남북 모든 방의 주행을 목표로 Local/Global Costmap을 차등 설정하고 MPPI의 장애물 평가, 경로 정렬, 경로 진행 Critic의 조합을 조정하였다. 최종 narrow 전용 YAML 및 시연 영상은 현재 GitHub 원본에 없으므로 본 취합 초안에는 포함하지 않았다. config/nav2_params.yaml은 Project #2 시뮬레이션 성공 설정의 임시 참조이며 실제 PCB 로봇용 설정이 아니다.
+`narrow_world.world`에서 TurtleBot3 Burger가 Nav2 목표를 받고 동서남북 네 방을 방문하도록 구성했다. 초기에는 북쪽(+X)의 약 0.31 m 게이트 앞에서 로봇이 전진과 후진을 반복했다. 주행 로그에는 전역 경로 재계획 실패와 제어 진행 부족이 나타났다. 반경 및 Local 해상도를 바꾼 중간 설정과 MPPI 경로 critic만 조정한 설정에서도 게이트 통과가 반복해서 막혔다.
+
+원형 모델의 반경을 줄이는 방식은 로봇의 진행 방향에 따른 폭 차이를 표현하지 못한다. 최종 설정은 Burger 모델의 본체와 바퀴를 덮는 직사각형 footprint를 사용한다. 로봇 기준점에서 뒤쪽은 −0.105 m, 앞쪽은 +0.041 m이며 좌우는 각각 0.090 m다. 앞뒤 길이가 다른 것은 본체 중심이 로봇 기준점보다 뒤에 있기 때문이다. Local과 Global 모두 같은 footprint와 0.005 m 패딩을 사용했다.
+
+#### Costmap 비교
+
+변경 전은 [Project #2 STEP 1](../Project%232/colcon_ws/experiments/costmap/step1_robot_radius.yaml), 변경 후는 [Narrow World 최종 설정](robot_navigation/colcon_ws/src/final_project/config/narrow_gate_footprint.yaml) 기준이다.
+
+| 파라미터 | STEP 1 Local | STEP 1 Global | 최종 Local | 최종 Global |
+| --- | ---: | ---: | ---: | ---: |
+| `resolution` | 0.05 m | 0.05 m | 0.025 m | 0.05 m |
+| 로봇 형상 | 원형 반경 0.15 m | 원형 반경 0.15 m | 직사각형 footprint | 직사각형 footprint |
+| `footprint_padding` | 명시 안 함 | 명시 안 함 | 0.005 m | 0.005 m |
+| `inflation_radius` | 0.70 m | 0.70 m | 0.35 m | 0.55 m |
+| `cost_scaling_factor` | 3.0 | 3.0 | 5.0 | 3.0 |
+
+Global Costmap은 제공 지도의 0.05 m 해상도를 유지하고 벽 주변 비용을 비교적 넓게 반영해 여유 있는 전역 경로를 유도한다. Local Costmap은 근거리 장애물을 0.025 m 격자로 표현한다. 더 작은 inflation 반경과 더 큰 감쇠 계수를 적용해 벽에서 멀어질수록 비용이 빨리 낮아지도록 했다. 게이트 중앙의 후보 궤적에 양쪽 벽의 비용이 과도하게 겹치는 현상을 줄이려는 설정이다.
+
+#### MPPI와 진행 검사 비교
+
+| 파라미터 | Project #2 STEP 1 | Narrow World 최종 |
+| --- | ---: | ---: |
+| `CostCritic.cost_weight` | 3.81 | 3.81 |
+| `CostCritic.consider_footprint` | `false` | `true` |
+| `PathAlignCritic.cost_weight` | 14.0 | 10.0 |
+| `PathFollowCritic.cost_weight` | 5.0 | 7.0 |
+| `vx_std` / `wz_std` | 0.20 m/s / 0.40 rad/s | 0.12 m/s / 0.25 rad/s |
+| `vx_max` / `vx_min` | 0.50 / −0.35 m/s | 0.30 / −0.12 m/s |
+| `wz_max` | 1.90 rad/s | 1.10 rad/s |
+| `required_movement_radius` / `movement_time_allowance` | 0.50 m / 10 s | 0.15 m / 15 s |
+
+`CostCritic`은 궤적이 벽에 접근하는 비용을 평가하며, 최종 설정에서는 후보 궤적의 자세에 따라 footprint를 충돌 검사에 적용한다. `PathAlignCritic`의 가중치를 낮춰 전역 경로선에 다시 정렬할 여지를 주고, `PathFollowCritic`의 가중치를 높여 경로 앞쪽으로 진행하는 궤적을 선호하도록 구성했다. 속도 제한과 샘플링 노이즈 감소는 입구에서 큰 속도·회전 변화가 생길 가능성을 줄이려는 조정이다. 진행 검사기는 좁은 구간의 저속 정렬을 감안해 요구 이동 거리를 줄이고 허용 시간을 늘렸다. 세부 파라미터별 기여도는 독립적으로 계측하지 않았다.
+
+#### 시연 결과
+
+[Narrow World 발표용 시연 영상](docs/videos/narrow_world_1min.mp4)은 5분 8초 원본을 약 52초로 편집한 영상이다. RViz2와 Gazebo를 나란히 표시하고, Goal 번호와 구간별 재생 배속을 표시한다. 시연 로그에서 서(+Y) → 동(−Y) → 북(+X) → 남(−X) 순으로 방에 도달했다. 마지막 남쪽 목표는 영상 약 48초 지점에서 한 차례 중단된 뒤 다시 지정했으며, 마지막 프레임에서 `reached`를 확인했다.
+
+별도 게이트 검증에서는 중앙에서 +X 방향으로 출발해 `(5.58, 0.01)` 목표를 두 번 시험했다. 두 번 모두 북쪽 게이트를 통과해 Nav2의 성공 상태가 반환됐고, 두 시험 모두 Recovery는 0회였다. 이 결과는 해당 구간과 출발·목표 조건을 대상으로 한다.
+
+제출 구조로 취합한 별도 Docker 작업공간에서도 패키지를 새로 빌드하고 Gazebo와 Nav2를 분리 실행했다. 동일한 게이트 목표에 약 22초 만에 도달했고, Recovery는 0회였다.
+
+#### Gazebo 실행 및 재현
+
+Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic 환경에서 실행한다. Project #2 Docker를 사용한다면 호스트의 저장소 루트에서 기존 공유 폴더 아래에 별도의 작업 복사본을 준비한다.
+
+```bash
+SOURCE="$PWD/Project#3(Final_project)/robot_navigation"
+SIM_WS="$HOME/robot_navigation_jazzy/final_project_submission"
+mkdir -p "$SIM_WS/colcon_ws" "$SIM_WS/scripts"
+cp -a "$SOURCE/colcon_ws/"{src,map,behavior_trees,rviz} "$SIM_WS/colcon_ws/"
+cp "$SOURCE/scripts/run_narrow_navigation" "$SIM_WS/scripts/"
+```
+
+호스트 터미널 세 개에서 각각 Docker에 접속한다. 새 작업 복사본은 Docker 내부의 `/home/project02/robot_navigation/final_project_submission`에 표시된다.
+
+```bash
+sudo docker exec -it --user "$(id -u):$(id -g)" \
+  -e HOME=/home/project02 -e LIBGL_ALWAYS_SOFTWARE=1 \
+  -w /home/project02/robot_navigation/final_project_submission \
+  project02_jazzy bash
+```
+
+Docker 내부에서 한 번 빌드한다.
+
+```bash
+source /opt/ros/jazzy/setup.bash
+(cd colcon_ws && colcon build --symlink-install --packages-select final_project)
+```
+
+| 터미널 | Docker 내부 실행 명령 |
+| --- | --- |
+| 1 | `./scripts/run_narrow_navigation gazebo` |
+| 2 | `./scripts/run_narrow_navigation rviz` |
+| 3 | `./scripts/run_narrow_navigation nav2 --gate-footprint` |
+
+Gazebo에 Burger가 생성되고 RViz에 지도가 나타나면 `2D Pose Estimate`로 중앙 `(0, 0)`과 +X 방향을 지정한다. Navigation이 활성화되면 RViz의 `Nav2 Goal`로 방 안쪽 목표를 한 개씩 보낸다. 31 cm 게이트 시험의 목표는 `(5.58, 0.01)`과 +X 방향이다. 비교 시험에는 터미널 3의 옵션을 `--baseline`으로 바꾼다. `worlds/`의 원본은 작업 복사본에서 읽고 패키지에 설치하지 않는다.
+
+`config/nav2_params.yaml`은 Project #2와 바이트 단위로 동일한 비교 기준이다. Narrow World 실행의 최종값은 `config/narrow_gate_footprint.yaml`로 분리했으며, 실제 PCB 로봇의 파라미터는 실제 장비와 지도를 바탕으로 별도 검증한다.
 
 ### Project #2 — Behavior Tree Recovery
 
@@ -96,6 +173,7 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 | 파일 | 출처 및 상태 |
 | --- | --- |
 | config/nav2_params.yaml | Project #2 STEP 1 시뮬레이션 성공 설정 (임시 참조) |
+| config/narrow_gate_footprint.yaml | Narrow World 최종 Gazebo 설정 |
 | final_project/simple_escape.py | 20261128 FSM 원본 |
 | package.xml / setup.py / setup.cfg | 11_bt 기반 패키지명과 설치 경로 정리, worlds 미설치 |
 | worlds/custom_world.world | Project #2 시뮬레이션 원본 |
@@ -106,6 +184,8 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 | behavior_trees/nav_to.xml | Project #2 수정 BT |
 | map/custom_map.yaml, .pgm | Project #2 custom_world 지도, YAML image 이름 동기화 |
 | rviz/final_config.rviz | 20261206 example_costmap.rviz 임시 참조 |
+| rviz/narrow_config.rviz | Narrow World 시뮬레이션에서 사용한 RViz 화면 설정 |
+| launch/narrow_navigation.launch.py, nav_bringup_narrow.launch.py | Gazebo 및 Narrow World용 Nav2 실행 구성 |
 | firmware/esp32/main/ | 20261212 MCU 통신 실습 원본 |
 | firmware/esp32/sdkconfig | Wi-Fi 및 Agent 주소를 비운 복사본 |
 | docs/ | Project #1 수도코드, 기존 BT 이미지, 기존 시연 영상 |
@@ -122,7 +202,8 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 - [ ] LiDAR/Encoder/Motor 통합 MCU main.cpp 및 CMakeLists.txt
 - [x] scripts/arduino-ide, scripts/groot2, scripts/idfsh (수업 가이드 기반, 실행 환경 검증 전)
 - [ ] FSM Diagram, Project #1 알고리즘 이미지(현재 PDF는 확보)
-- [ ] 최종 발표 PDF 및 custom_world 매핑, narrow_world, 실제 로봇 매핑/자율주행 영상
+- [x] Narrow World 시연 영상
+- [ ] 최종 발표 PDF 및 custom_world 매핑, 실제 로봇 매핑/자율주행 영상
 - [ ] 최종 ROS2 패키지와 MCU 빌드, 실제 하드웨어 단일 Launch 실행 검증
 
 기존 수업 및 Project #1, Project #2 원본은 변경하지 않았다. build/, install/, log/, managed_components/와 실습용 백업은 이번 제출 폴더에 포함하지 않았다.
