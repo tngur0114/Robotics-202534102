@@ -18,7 +18,7 @@ Project #1의 ESP32 기반 장애물 회피, ROS 2 FSM과 SLAM, Nav2의 Costmap 
 
 ## 3. 실행 방법 (통합 완료 후 적용할 경로 설계)
 
-아래는 제출 디렉토리와 별도의 실제 작업공간을 사용하는 방법이다. 최종 Launch 파일과 실제 지도/URDF/odom 노드가 아직 없기 때문에 현재 단일 명령 실행은 불가능하다. 아래 cp 경로는 제안된 공통 런타임 위치이며, 완성될 Launch는 동일 경로를 Launch 인자 또는 환경에 따라 해석하도록 맞춰야 한다.
+아래는 제출 디렉토리와 별도의 실제 작업공간을 사용하는 방법이다. 최종 Launch 파일과 실제 지도 및 odom 노드가 아직 없기 때문에 현재 단일 명령 실행은 불가능하다. 아래 cp 경로는 제안된 공통 런타임 위치이며, 완성될 Launch는 동일 경로를 Launch 인자 또는 환경에 따라 해석하도록 맞춰야 한다.
 
 ```bash
 git clone https://github.com/tngur0114/Robotics-202534102.git
@@ -30,9 +30,9 @@ cp -a "$SUBMISSION/src/final_project" "$WS/src/"
 cp "$SUBMISSION/behavior_trees/nav_to.xml" "$WS/behavior_trees/"
 cp "$SUBMISSION/rviz/final_config.rviz" "$HOME/.rviz2/"
 cp "$SUBMISSION/map/custom_map."{yaml,pgm} "$WS/map/"
-# final_map과 narrow_map을 확보한 뒤 각각 YAML, PGM을 함께 복사
+cp "$SUBMISSION/map/narrow_map."{yaml,pgm} "$WS/map/"
+# 실제 로봇으로 final_map을 생성한 뒤 YAML, PGM을 함께 복사
 # cp "$SUBMISSION/map/final_map."{yaml,pgm} "$WS/map/"
-# cp "$SUBMISSION/map/narrow_map."{yaml,pgm} "$WS/map/"
 source /opt/ros/jazzy/setup.bash
 cd "$WS"
 rosdep install --from-paths src --ignore-src -r -y
@@ -43,6 +43,21 @@ source install/setup.bash
 ```
 
 향후 full_navigation.launch.py는 패키지 내부 설정과 URDF에 대해 get_package_share_directory()를 사용하고, 별도 복사한 RViz 설정, BT XML, 지도 YAML은 명시적인 경로/Launch 인자로 받아야 한다. 실제 로봇은 use_sim_time=false로 실행하며, MCU/Agent 연결을 확인한 뒤 구동한다. worlds/는 보관용이며 setup.py 설치 대상에서 제외하였다.
+
+### 수업용 실행 스크립트
+
+강사님의 [수업가이드.ipynb](https://github.com/kyu-rae-kim/GachonUniv-Robotics/blob/main/%EC%88%98%EC%97%85%EA%B0%80%EC%9D%B4%EB%93%9C.ipynb) 44절, D절, E절을 기반으로 스크립트를 구성하였다. Arduino IDE와 Groot2는 가이드에서 지정한 /opt 경로에 설치되어 있어야 한다. idfsh는 ESP-IDF 5.5.5 활성화 스크립트를 ~/.espressif에서 찾으며, 다른 위치에 설치했거나 설치가 여러 개라면 IDF_ACTIVATE_SCRIPT 환경 변수에 사용할 파일의 절대 경로를 명시한다.
+
+```bash
+# 위 SUBMISSION 변수를 설정한 터미널에서 실행
+mkdir -p "$HOME/robot_navigation/scripts"
+cp "$SUBMISSION/../scripts/"{arduino-ide,groot2,idfsh} "$HOME/robot_navigation/scripts/"
+chmod +x "$HOME/robot_navigation/scripts/"{arduino-ide,groot2,idfsh}
+# 필요 시 직접 실행
+"$HOME/robot_navigation/scripts/idfsh"
+```
+
+각 도구 자체의 설치나 시스템 링크 생성은 이 저장소에서 자동 수행하지 않는다. Arduino IDE 스크립트의 --no-sandbox 옵션은 강사님 가이드 원문에 따른 것이므로 신뢰할 수 있는 AppImage 및 환경에서만 사용한다.
 
 ## 4. 이론적 배경 및 프로젝트 결과
 
@@ -84,6 +99,10 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 | final_project/simple_escape.py | 20261128 FSM 원본 |
 | package.xml / setup.py / setup.cfg | 11_bt 기반 패키지명과 설치 경로 정리, worlds 미설치 |
 | worlds/custom_world.world | Project #2 시뮬레이션 원본 |
+| worlds/narrow_world.world | 강사님 sample_code/ROS/worlds 원본 |
+| map/narrow_map.yaml, .pgm | 강사님 sample_code/ROS/map 원본 (해상도 0.05 m) |
+| urdf/pcb_robot.urdf | 강사님 sample_code/ROS/urdf 원본 |
+| scripts/arduino-ide, groot2, idfsh | 수업 가이드 기반 실행 스크립트 (idfsh 경로 일반화) |
 | behavior_trees/nav_to.xml | Project #2 수정 BT |
 | map/custom_map.yaml, .pgm | Project #2 custom_world 지도, YAML image 이름 동기화 |
 | rviz/final_config.rviz | 20261206 example_costmap.rviz 임시 참조 |
@@ -95,12 +114,13 @@ ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판�
 
 - [ ] 실제 하드웨어용 최종 nav2_params.yaml (현재 임시 참조 파일 교체)
 - [ ] full_navigation.launch.py, nav_bringup_final.launch.py, pcb_robot_state_publisher.launch.py
-- [ ] odom_dynamic_tf.py 및 pcb_robot.urdf
-- [ ] narrow_world.world와 narrow_map.yaml/.pgm
+- [ ] odom_dynamic_tf.py
+- [x] 강사님 제공 pcb_robot.urdf
+- [x] 강사님 제공 narrow_world.world 및 narrow_map.yaml/.pgm
 - [ ] final_map.yaml/.pgm
 - [ ] 최종 RViz 설정 검증 또는 교체
 - [ ] LiDAR/Encoder/Motor 통합 MCU main.cpp 및 CMakeLists.txt
-- [ ] scripts/arduino-ide, scripts/groot2, scripts/idfsh
+- [x] scripts/arduino-ide, scripts/groot2, scripts/idfsh (수업 가이드 기반, 실행 환경 검증 전)
 - [ ] FSM Diagram, Project #1 알고리즘 이미지(현재 PDF는 확보)
 - [ ] 최종 발표 PDF 및 custom_world 매핑, narrow_world, 실제 로봇 매핑/자율주행 영상
 - [ ] 최종 ROS2 패키지와 MCU 빌드, 실제 하드웨어 단일 Launch 실행 검증

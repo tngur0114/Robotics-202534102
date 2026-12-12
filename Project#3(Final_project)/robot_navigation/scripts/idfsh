@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+
+env -i \
+HOME="$HOME" \
+USER="$USER" \
+TERM="$TERM" \
+DISPLAY="${DISPLAY:-}" \
+XAUTHORITY="${XAUTHORITY:-}" \
+IDF_ACTIVATE_SCRIPT="${IDF_ACTIVATE_SCRIPT:-}" \
+PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+bash --noprofile --norc -c '
+    activate_script="$IDF_ACTIVATE_SCRIPT"
+    if [ -z "$activate_script" ]; then
+        activate_script="$(find "$HOME/.espressif" -type f -name "activate_idf_v5.5.5.sh" -print -quit 2>/dev/null)"
+    fi
+    if [ ! -f "$activate_script" ]; then
+        echo "ESP-IDF activation script not found. Set IDF_ACTIVATE_SCRIPT to its full path." >&2
+        exit 1
+    fi
+    source "$activate_script" || exit 1
+    export PATH="$IDF_PATH/tools:$PATH"
+    export PATH="$HOME/.local/bin:$PATH"
+    exec bash --noprofile --norc
+'
