@@ -1,0 +1,408 @@
+Command: cmake -G Ninja -DPYTHON_DEPS_CHECKED=1 -DPYTHON=/home/edu48/.espressif/tools/python/v5.5.5/venv/bin/python -DESP_PLATFORM=1 -DCCACHE_ENABLE=0 /home/edu48/robot_navigation/firmware/esp32
+-- Component directory /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_blockdev does not contain a CMakeLists.txt file. No component will be added
+-- Minimal build - ON
+-- git rev-parse returned 'fatal: not a git repository (or any of the parent directories): .git'
+-- Could not use 'git describe' to determine PROJECT_VER.
+-- Building ESP-IDF components for target esp32
+NOTICE: Dependencies lock doesn't exist, solving dependencies.
+NOTICE: Skipping optional dependency: espressif/esp_hosted
+NOTICE: Skipping optional dependency: espressif/esp_wifi_remote
+..NOTICE: Updating lock file at /home/edu48/robot_navigation/firmware/esp32/dependencies.lock
+NOTICE: Processing 2 dependencies:
+NOTICE: [1/2] micro-ros/micro_ros_espidf_component (24.0.0)
+NOTICE: [2/2] idf (5.5.5)
+-- ESP-TEE is currently supported only on the esp32c6;esp32h2;esp32c5 SoCs
+NOTICE: Skipping optional dependency: espressif/esp_hosted
+NOTICE: Skipping optional dependency: espressif/esp_wifi_remote
+-- Project sdkconfig file /home/edu48/robot_navigation/firmware/esp32/sdkconfig
+-- Compiler supported targets: xtensa-esp-elf
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- USING O3
+-- App "hello_world" version: 1
+-- Adding linker script /home/edu48/robot_navigation/firmware/esp32/build/esp-idf/esp_system/ld/memory.ld
+-- Adding linker script /home/edu48/robot_navigation/firmware/esp32/build/esp-idf/esp_system/ld/sections.ld.in
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.api.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.libgcc.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.newlib-data.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.syscalls.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.libc-funcs.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/ld/esp32.rom.newlib-reent-funcs.ld
+-- Adding linker script /home/edu48/.espressif/v5.5.5/esp-idf/components/soc/esp32/ld/esp32.peripherals.ld
+-- Using Micro XRCE-DDS middleware
+rm -f /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/esp32_toolchain.cmake; \
+cat /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/esp32_toolchain.cmake.in | \
+	sed "s/@CMAKE_C_COMPILER@/\/home\/edu48\/.espressif\/tools\/xtensa-esp-elf\/esp-14.2.0_20260121\/xtensa-esp-elf\/bin\/xtensa-esp32-elf-gcc/g" | \
+	sed "s/@CMAKE_CXX_COMPILER@/\/home\/edu48\/.espressif\/tools\/xtensa-esp-elf\/esp-14.2.0_20260121\/xtensa-esp-elf\/bin\/xtensa-esp32-elf-g++/g" | \
+	sed "s/@IDF_TARGET@/esp32/g" | \
+	sed "s/@IDF_PATH@/\/home\/edu48\/.espressif\/v5.5.5\/esp-idf/g" | \
+	sed "s/@BUILD_CONFIG_DIR@/\/home\/edu48\/robot_navigation\/firmware\/esp32\/build\/config/g" \
+	> /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/esp32_toolchain.cmake
+rm -rf micro_ros_dev; \
+mkdir micro_ros_dev; cd micro_ros_dev; \
+git clone -b jazzy https://github.com/ament/ament_cmake src/ament_cmake; \
+git clone -b jazzy https://github.com/ament/ament_lint src/ament_lint; \
+git clone -b jazzy https://github.com/ament/ament_package src/ament_package; \
+git clone -b jazzy https://github.com/ament/googletest src/googletest; \
+git clone -b jazzy https://github.com/ros2/ament_cmake_ros src/ament_cmake_ros; \
+git clone -b jazzy https://github.com/ament/ament_index src/ament_index; \
+colcon build --cmake-args -DBUILD_TESTING=OFF -DCMAKE_C_COMPILER=gcc -DCMAKE_CXX_COMPILER=gcc;
+rm -rf micro_ros_src; \
+mkdir micro_ros_src; cd micro_ros_src; \
+if [ "microxrcedds" = "embeddedrtps" ]; then \
+	git clone -b main https://github.com/micro-ROS/embeddedRTPS src/embeddedRTPS; \
+	git clone -b main https://github.com/micro-ROS/rmw_embeddedrtps src/rmw_embeddedrtps; \
+else \
+	git clone -b ros2 https://github.com/eProsima/Micro-XRCE-DDS-Client src/Micro-XRCE-DDS-Client; \
+	git clone -b jazzy https://github.com/micro-ROS/rmw_microxrcedds src/rmw_microxrcedds; \
+fi; \
+git clone -b ros2 https://github.com/eProsima/micro-CDR src/micro-CDR; \
+git clone -b jazzy https://github.com/micro-ROS/rcl src/rcl; \
+git clone -b jazzy https://github.com/ros2/rclc src/rclc; \
+git clone -b jazzy https://github.com/micro-ROS/rcutils src/rcutils; \
+git clone -b jazzy https://github.com/micro-ROS/micro_ros_msgs src/micro_ros_msgs; \
+git clone -b jazzy https://github.com/micro-ROS/rosidl_typesupport src/rosidl_typesupport; \
+git clone -b jazzy https://github.com/micro-ROS/rosidl_typesupport_microxrcedds src/rosidl_typesupport_microxrcedds; \
+git clone -b jazzy https://github.com/ros2/rosidl src/rosidl; \
+git clone -b jazzy https://github.com/ros2/rosidl_dynamic_typesupport src/rosidl_dynamic_typesupport; \
+git clone -b jazzy https://github.com/ros2/rmw src/rmw; \
+git clone -b jazzy https://github.com/ros2/rcl_interfaces src/rcl_interfaces; \
+git clone -b jazzy https://github.com/ros2/rosidl_defaults src/rosidl_defaults; \
+git clone -b jazzy https://github.com/ros2/unique_identifier_msgs src/unique_identifier_msgs; \
+git clone -b jazzy https://github.com/ros2/common_interfaces src/common_interfaces; \
+git clone -b jazzy https://github.com/ros2/example_interfaces src/example_interfaces; \
+git clone -b jazzy https://github.com/ros2/test_interface_files src/test_interface_files; \
+git clone -b jazzy https://github.com/ros2/rmw_implementation src/rmw_implementation; \
+git clone -b jazzy https://github.com/ros2/rcl_logging src/rcl_logging; \
+git clone -b jazzy https://github.com/ros2/ros2_tracing src/ros2_tracing; \
+git clone -b jazzy https://github.com/micro-ROS/micro_ros_utilities src/micro_ros_utilities; \
+git clone -b jazzy https://github.com/ros2/rosidl_core src/rosidl_core; \
+    touch src/rosidl/rosidl_typesupport_introspection_cpp/COLCON_IGNORE; \
+    touch src/rcl_logging/rcl_logging_log4cxx/COLCON_IGNORE; \
+    touch src/rcl_logging/rcl_logging_spdlog/COLCON_IGNORE; \
+    touch src/rclc/rclc_examples/COLCON_IGNORE; \
+touch src/rcl/rcl_yaml_param_parser/COLCON_IGNORE; \
+touch src/ros2_tracing/test_tracetools/COLCON_IGNORE; \
+touch src/ros2_tracing/lttngpy/COLCON_IGNORE; \
+cp -rfL /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/extra_packages src/extra_packages || :; \
+test -f src/extra_packages/extra_packages.repos && cd src/extra_packages && vcs import --input extra_packages.repos || :;
+Starting >>> ament_package
+Starting >>> ament_lint
+Starting >>> ament_pycodestyle
+Starting >>> gtest_vendor
+Finished <<< gtest_vendor [0.07s]
+Starting >>> gmock_vendor
+Finished <<< gmock_vendor [0.06s]
+Finished <<< ament_package [0.45s]
+Starting >>> ament_cmake_core
+Finished <<< ament_lint [0.42s]
+Starting >>> ament_flake8
+Finished <<< ament_pycodestyle [0.43s]
+Starting >>> ament_pyflakes
+Finished <<< ament_cmake_core [0.30s]
+Starting >>> ament_cmake_python
+Starting >>> ament_cmake_libraries
+Starting >>> ament_cmake_export_libraries
+Starting >>> ament_cmake_include_directories
+Starting >>> ament_cmake_export_definitions
+Starting >>> ament_cmake_export_include_directories
+Starting >>> ament_cmake_export_link_flags
+Starting >>> ament_cmake_version
+Finished <<< ament_flake8 [0.45s]
+Starting >>> ament_pep257
+Starting >>> ament_mypy
+Finished <<< ament_cmake_python [0.42s]
+Starting >>> ament_cmake_test
+Finished <<< ament_cmake_export_libraries [0.44s]
+Starting >>> ament_cmake_export_targets
+Starting >>> ament_cmake_export_interfaces
+Finished <<< ament_cmake_export_definitions [0.45s]
+Finished <<< ament_cmake_export_include_directories [0.46s]
+Finished <<< ament_cmake_include_directories [0.47s]
+Finished <<< ament_cmake_version [0.47s]
+Finished <<< ament_cmake_export_link_flags [0.49s]
+Finished <<< ament_cmake_libraries [0.51s]
+Starting >>> ament_cmake_export_dependencies
+Starting >>> ament_cmake_target_dependencies
+Finished <<< ament_pyflakes [0.73s]
+Finished <<< ament_cmake_export_interfaces [0.24s]
+Finished <<< ament_cmake_export_targets [0.25s]
+Finished <<< ament_pep257 [0.49s]
+Starting >>> ament_copyright
+Finished <<< ament_mypy [0.50s]
+Finished <<< ament_cmake_export_dependencies [0.33s]
+Finished <<< ament_cmake_target_dependencies [0.34s]
+Finished <<< ament_cmake_test [0.50s]
+Starting >>> ament_cmake_gtest
+Starting >>> ament_lint_auto
+Starting >>> ament_cmake_pytest
+Starting >>> ament_cmake_google_benchmark
+Starting >>> ament_cmake_vendor_package
+Finished <<< ament_cmake_pytest [0.22s]
+Finished <<< ament_lint_auto [0.23s]
+Finished <<< ament_copyright [0.46s]
+Starting >>> ament_lint_cmake
+Starting >>> ament_cppcheck
+Starting >>> ament_cpplint
+Starting >>> ament_uncrustify
+Starting >>> ament_xmllint
+Starting >>> ament_clang_format
+Starting >>> ament_clang_tidy
+Starting >>> ament_pclint
+Starting >>> domain_coordinator
+Starting >>> ament_index_python
+Finished <<< ament_cmake_gtest [1.25s]
+Starting >>> ament_cmake_gen_version_h
+Starting >>> ament_cmake_gmock
+Finished <<< ament_cmake_vendor_package [1.28s]
+Finished <<< ament_uncrustify [0.91s]
+Finished <<< ament_clang_tidy [0.63s]
+Finished <<< ament_cmake_google_benchmark [1.47s]
+Finished <<< ament_cpplint [1.06s]
+Finished <<< ament_cppcheck [1.16s]
+Finished <<< ament_xmllint [0.88s]
+Finished <<< ament_lint_cmake [1.27s]
+Starting >>> ament_cmake_lint_cmake
+Finished <<< ament_clang_format [0.80s]
+Finished <<< ament_pclint [0.62s]
+Finished <<< domain_coordinator [0.53s]
+Finished <<< ament_cmake_gmock [0.31s]
+Finished <<< ament_cmake_gen_version_h [0.47s]
+Starting >>> ament_cmake
+Finished <<< ament_index_python [0.61s]
+Finished <<< ament_cmake_lint_cmake [0.25s]
+Starting >>> ament_cmake_copyright
+Finished <<< ament_cmake [0.24s]
+Starting >>> ament_cmake_auto
+Finished <<< ament_cmake_copyright [0.23s]
+Starting >>> ament_cmake_cppcheck
+Starting >>> ament_cmake_cpplint
+Starting >>> ament_cmake_flake8
+Starting >>> ament_cmake_pep257
+Starting >>> ament_cmake_uncrustify
+Starting >>> ament_cmake_xmllint
+Starting >>> ament_cmake_clang_format
+Starting >>> ament_cmake_clang_tidy
+Starting >>> ament_cmake_mypy
+Starting >>> ament_cmake_pclint
+Starting >>> ament_cmake_pycodestyle
+Starting >>> ament_cmake_pyflakes
+Finished <<< ament_cmake_flake8 [0.31s]
+Finished <<< ament_cmake_cpplint [0.32s]
+Finished <<< ament_cmake_cppcheck [0.33s]
+Finished <<< ament_cmake_pep257 [0.34s]
+Finished <<< ament_cmake_auto [0.40s]
+Finished <<< ament_cmake_mypy [0.35s]
+Finished <<< ament_cmake_pycodestyle [0.35s]
+Finished <<< ament_cmake_clang_tidy [0.37s]
+Finished <<< ament_cmake_clang_format [0.38s]
+Finished <<< ament_cmake_pclint [0.38s]
+Finished <<< ament_cmake_xmllint [0.40s]
+Finished <<< ament_cmake_uncrustify [0.41s]
+Starting >>> ament_lint_common
+Finished <<< ament_cmake_pyflakes [0.40s]
+Finished <<< ament_lint_common [0.24s]
+Starting >>> ament_cmake_ros
+Starting >>> ament_cmake_ros_core
+Starting >>> ament_index_cpp
+Finished <<< ament_cmake_ros_core [0.25s]
+Finished <<< ament_cmake_ros [0.26s]
+Finished <<< ament_index_cpp [0.89s]
+
+Summary: 61 packages finished [5.34s]
+  57 packages had stderr output: ament_clang_format ament_clang_tidy ament_cmake ament_cmake_auto ament_cmake_clang_format ament_cmake_clang_tidy ament_cmake_copyright ament_cmake_core ament_cmake_cppcheck ament_cmake_cpplint ament_cmake_export_definitions ament_cmake_export_dependencies ament_cmake_export_include_directories ament_cmake_export_interfaces ament_cmake_export_libraries ament_cmake_export_link_flags ament_cmake_export_targets ament_cmake_flake8 ament_cmake_gmock ament_cmake_google_benchmark ament_cmake_gtest ament_cmake_include_directories ament_cmake_libraries ament_cmake_lint_cmake ament_cmake_mypy ament_cmake_pclint ament_cmake_pep257 ament_cmake_pycodestyle ament_cmake_pyflakes ament_cmake_pytest ament_cmake_python ament_cmake_ros ament_cmake_ros_core ament_cmake_target_dependencies ament_cmake_test ament_cmake_uncrustify ament_cmake_vendor_package ament_cmake_version ament_cmake_xmllint ament_copyright ament_cppcheck ament_cpplint ament_flake8 ament_index_python ament_lint ament_lint_auto ament_lint_cmake ament_lint_common ament_mypy ament_pep257 ament_pycodestyle ament_pyflakes ament_uncrustify ament_xmllint domain_coordinator gmock_vendor gtest_vendor
+cd /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/micro_ros_src; \
+unset AMENT_PREFIX_PATH; \
+PATH="/home/edu48/.local/bin:/home/edu48/.espressif/v5.5.5/esp-idf/tools:/home/edu48/.espressif/tools/python/v5.5.5/venv/bin:/home/edu48/.espressif/tools/esp-clang/esp-19.1.2_20250312/esp-clang/bin:/home/edu48/.espressif/tools/esp-rom-elfs/20241011/:/home/edu48/.espressif/tools/esp32ulp-elf/2.38_20240113/esp32ulp-elf/bin:/home/edu48/.espressif/tools/ninja/1.12.1/:/home/edu48/.espressif/tools/openocd-esp32/v0.12.0-esp32-20260424/openocd-esp32/bin:/home/edu48/.espressif/tools/xtensa-esp-elf-gdb/17.1_20260402/xtensa-esp-elf-gdb/bin:/home/edu48/.espressif/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin:/home/edu48/.espressif/tools/python/v5.5.5/venv/bin:/home/edu48/.espressif/tools/shims/v5.5.5:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"; \
+. ../micro_ros_dev/install/local_setup.sh; \
+colcon build \
+	--merge-install \
+	--packages-ignore-regex=.*_cpp \
+	--metas /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/colcon.meta /home/edu48/robot_navigation/firmware/esp32/app-colcon.meta \
+	--cmake-args \
+	"--no-warn-unused-cli" \
+	-DCMAKE_POSITION_INDEPENDENT_CODE:BOOL=OFF \
+	-DTHIRDPARTY=ON \
+	-DBUILD_SHARED_LIBS=OFF \
+	-DBUILD_TESTING=OFF \
+	-DCMAKE_BUILD_TYPE=Release \
+	-DCMAKE_TOOLCHAIN_FILE=/home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/esp32_toolchain.cmake \
+	-DCMAKE_VERBOSE_MAKEFILE=OFF \
+        -DIDF_INCLUDES='-I/home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/include_override -I/home/edu48/.espressif/v5.5.5/esp-idf/components/xtensa/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/xtensa/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/xtensa/deprecated_include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_gpio/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_timer/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_pm/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/mbedtls/port/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/mbedtls/mbedtls/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/mbedtls/mbedtls/library -I/home/edu48/.espressif/v5.5.5/esp-idf/components/mbedtls/esp_crt_bundle/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_app_format/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_bootloader_format/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/app_update/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_partition/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/efuse/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/efuse/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/bootloader_support/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/bootloader_support/bootloader_flash/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_mm/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/spi_flash/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_system/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_common/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32/include/esp32 -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom/esp32 -I/home/edu48/.espressif/v5.5.5/esp-idf/components/hal/platform_port/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/hal/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/hal/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/log/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/heap/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/heap/tlsf -I/home/edu48/.espressif/v5.5.5/esp-idf/components/soc/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/soc/esp32 -I/home/edu48/.espressif/v5.5.5/esp-idf/components/soc/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/soc/esp32/register -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_security/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/include/soc -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/include/soc/esp32 -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/dma/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/ldo/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/debug_probe/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/mspi_timing_tuning/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/mspi_timing_tuning/tuning_scheme_impl/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support/power_supply/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/config/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/config/include/freertos -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/config/xtensa/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/FreeRTOS-Kernel/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/FreeRTOS-Kernel/portable/xtensa/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/FreeRTOS-Kernel/portable/xtensa/include/freertos -I/home/edu48/.espressif/v5.5.5/esp-idf/components/freertos/esp_additions/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/newlib/platform_include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/pthread/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/nvs_flash/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_event/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_phy/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_phy/esp32/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_ringbuf/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_spi/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_psram/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_psram/device/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_uart/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_usb_serial_jtag/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_vfs_console/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/vfs/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/include/apps -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/include/apps/sntp -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/lwip/src/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/port/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/port/freertos/include/ -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/port/esp32xx/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/port/esp32xx/include/arch -I/home/edu48/.espressif/v5.5.5/esp-idf/components/lwip/port/esp32xx/include/sys -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_netif/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/wpa_supplicant/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/wpa_supplicant/port/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/wpa_supplicant/esp_supplicant/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_coex/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_wifi/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_wifi/include/local -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_wifi/wifi_apps/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_wifi/wifi_apps/nan_app/include -I/home/edu48/.espressif/v5.5.5/esp-idf/components/esp_eth/include -I/home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/network_interfaces -I/home/edu48/robot_navigation/firmware/esp32/main/.' \
+	-DCMAKE_C_STANDARD=17 \
+	-DUCLIENT_C_STANDARD=17;
+Starting >>> rcutils
+Starting >>> rosidl_cli
+Starting >>> rosidl_typesupport_interface
+Starting >>> microcdr
+Starting >>> test_interface_files
+Starting >>> rmw_implementation_cmake
+Starting >>> tracetools
+Starting >>> tracetools_trace
+Starting >>> tracetools_read
+Finished <<< test_interface_files [0.29s]
+Finished <<< rmw_implementation_cmake [0.31s]
+Finished <<< rosidl_typesupport_interface [0.33s]
+Finished <<< tracetools [0.45s]
+Finished <<< rosidl_cli [0.59s]
+Starting >>> rosidl_adapter
+Finished <<< tracetools_trace [0.73s]
+Starting >>> tracetools_launch
+Starting >>> ros2trace
+Finished <<< tracetools_read [0.84s]
+Finished <<< microcdr [1.00s]
+Starting >>> microxrcedds_client
+Finished <<< rcutils [1.15s]
+Starting >>> rosidl_runtime_c
+Starting >>> rcl_logging_interface
+Finished <<< rosidl_adapter [0.82s]
+Starting >>> rosidl_parser
+Finished <<< tracetools_launch [0.57s]
+Starting >>> test_tracetools_launch
+Starting >>> tracetools_test
+Finished <<< ros2trace [0.69s]
+Finished <<< rcl_logging_interface [0.69s]
+Starting >>> rcl_logging_noop
+Finished <<< microxrcedds_client [0.85s]
+Finished <<< rosidl_runtime_c [0.85s]
+Starting >>> rosidl_dynamic_typesupport
+Finished <<< test_tracetools_launch [0.59s]
+Finished <<< rosidl_parser [0.62s]
+Starting >>> rosidl_pycommon
+Starting >>> rosidl_generator_type_description
+Finished <<< tracetools_test [0.62s]
+Starting >>> test_ros2trace
+Finished <<< rcl_logging_noop [0.52s]
+Finished <<< rosidl_pycommon [0.49s]
+Starting >>> rosidl_cmake
+Finished <<< test_ros2trace [0.48s]
+Finished <<< rosidl_generator_type_description [0.74s]
+Finished <<< rosidl_dynamic_typesupport [0.98s]
+Starting >>> rmw
+Finished <<< rosidl_cmake [0.52s]
+Starting >>> rosidl_generator_c
+Finished <<< rmw [0.59s]
+Finished <<< rosidl_generator_c [0.63s]
+Starting >>> rosidl_typesupport_introspection_c
+Starting >>> rosidl_typesupport_microxrcedds_c
+Finished <<< rosidl_typesupport_introspection_c [0.59s]
+Starting >>> micro_ros_utilities
+Finished <<< rosidl_typesupport_microxrcedds_c [0.61s]
+Starting >>> rosidl_typesupport_c
+Finished <<< rosidl_typesupport_c [0.74s]
+Starting >>> rosidl_core_generators
+Starting >>> rosidl_core_runtime
+Finished <<< micro_ros_utilities [0.89s]
+Finished <<< rosidl_core_runtime [0.26s]
+Finished <<< rosidl_core_generators [0.28s]
+Starting >>> builtin_interfaces
+Starting >>> unique_identifier_msgs
+Finished <<< unique_identifier_msgs [1.41s]
+Finished <<< builtin_interfaces [1.54s]
+Starting >>> service_msgs
+Finished <<< service_msgs [1.50s]
+Starting >>> action_msgs
+Starting >>> type_description_interfaces
+Starting >>> rosidl_typesupport_introspection_tests
+Finished <<< rosidl_typesupport_introspection_tests [0.44s]
+Finished <<< action_msgs [2.21s]
+Starting >>> rosidl_default_generators
+Starting >>> rosidl_default_runtime
+Finished <<< rosidl_default_generators [0.29s]
+Finished <<< rosidl_default_runtime [0.33s]
+Starting >>> std_msgs
+Starting >>> micro_ros_msgs
+Starting >>> rcl_interfaces
+Starting >>> test_msgs
+Starting >>> example_interfaces
+Starting >>> lifecycle_msgs
+Starting >>> std_srvs
+Starting >>> statistics_msgs
+Finished <<< type_description_interfaces [4.11s]
+Starting >>> rosidl_generator_tests
+Finished <<< micro_ros_msgs [2.09s]
+Starting >>> rmw_microxrcedds
+Finished <<< rosidl_generator_tests [0.65s]
+Finished <<< statistics_msgs [2.49s]
+Finished <<< std_srvs [2.86s]
+Finished <<< rmw_microxrcedds [1.01s]
+Starting >>> rmw_implementation
+Starting >>> rosidl_typesupport_microxrcedds_test_msg
+Finished <<< rosidl_typesupport_microxrcedds_test_msg [0.57s]
+Starting >>> rosidl_typesupport_microxrcedds_c_tests
+Finished <<< rmw_implementation [0.65s]
+Starting >>> rosidl_typesupport_tests
+Finished <<< rosidl_typesupport_microxrcedds_c_tests [0.49s]
+Finished <<< rosidl_typesupport_tests [0.48s]
+Finished <<< lifecycle_msgs [5.27s]
+Finished <<< std_msgs [7.58s]
+Starting >>> geometry_msgs
+Starting >>> actionlib_msgs
+Finished <<< rcl_interfaces [8.78s]
+Starting >>> composition_interfaces
+Starting >>> rosgraph_msgs
+Finished <<< example_interfaces [9.61s]
+Finished <<< actionlib_msgs [2.76s]
+Finished <<< test_msgs [11.2s]
+Starting >>> rcl
+Starting >>> test_rmw_implementation
+Finished <<< test_rmw_implementation [0.50s]
+Finished <<< composition_interfaces [3.29s]
+Finished <<< rcl [1.14s]
+Starting >>> rcl_action
+Starting >>> rcl_lifecycle
+Finished <<< rosgraph_msgs [4.58s]
+Finished <<< rcl_lifecycle [1.15s]
+Finished <<< rcl_action [1.31s]
+Starting >>> rclc
+Finished <<< geometry_msgs [6.82s]
+Starting >>> sensor_msgs
+Starting >>> diagnostic_msgs
+Starting >>> nav_msgs
+Starting >>> shape_msgs
+Starting >>> trajectory_msgs
+Finished <<< rclc [1.07s]
+Starting >>> rclc_lifecycle
+Starting >>> rclc_parameter
+Finished <<< rclc_lifecycle [0.73s]
+Finished <<< rclc_parameter [0.91s]
+Finished <<< shape_msgs [2.39s]
+Finished <<< trajectory_msgs [2.41s]
+Finished <<< diagnostic_msgs [2.95s]
+Finished <<< nav_msgs [4.06s]
+Finished <<< sensor_msgs [8.45s]
+Starting >>> stereo_msgs
+Starting >>> visualization_msgs
+Starting >>> sensor_msgs_py
+Finished <<< sensor_msgs_py [0.49s]
+Finished <<< stereo_msgs [1.72s]
+Finished <<< visualization_msgs [4.56s]
+Starting >>> common_interfaces
+Finished <<< common_interfaces [0.25s]
+
+Summary: 74 packages finished [38.7s]
+  37 packages had stderr output: action_msgs actionlib_msgs builtin_interfaces composition_interfaces diagnostic_msgs example_interfaces geometry_msgs lifecycle_msgs micro_ros_msgs micro_ros_utilities microxrcedds_client nav_msgs rcl rcl_action rcl_interfaces rcl_lifecycle rclc rclc_parameter rcutils rmw rmw_microxrcedds rosgraph_msgs rosidl_dynamic_typesupport rosidl_runtime_c sensor_msgs sensor_msgs_py service_msgs shape_msgs statistics_msgs std_msgs std_srvs stereo_msgs test_msgs trajectory_msgs type_description_interfaces unique_identifier_msgs visualization_msgs
+mkdir -p /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/micro_ros_src/libmicroros; cd /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/micro_ros_src/libmicroros; \
+for file in $(find /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/micro_ros_src/install/lib/ -name '*.a'); do \
+	folder=$(echo $file | sed -E "s/(.+)\/(.+).a/\2/"); \
+	mkdir -p $folder; cd $folder; /home/edu48/.espressif/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin/xtensa-esp32-elf-ar x $file; \
+	for f in *; do \
+		mv $f ../$folder-$f; \
+	done; \
+	cd ..; rm -rf $folder; \
+done ; \
+/home/edu48/.espressif/tools/xtensa-esp-elf/esp-14.2.0_20260121/xtensa-esp-elf/bin/xtensa-esp32-elf-ar rc -s libmicroros.a *.obj; cp libmicroros.a /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component; \
+cd ..; rm -rf libmicroros; \
+cp -R /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/micro_ros_src/install/include /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component/include;
+-- Components: app_update bootloader bootloader_support cxx efuse esp_app_format esp_bootloader_format esp_coex esp_common esp_driver_gpio esp_driver_spi esp_driver_uart esp_driver_usb_serial_jtag esp_eth esp_event esp_hw_support esp_mm esp_netif esp_netif_stack esp_partition esp_phy esp_pm esp_psram esp_ringbuf esp_rom esp_security esp_system esp_timer esp_vfs_console esp_wifi esptool_py freertos hal heap log lwip main mbedtls micro-ros__micro_ros_espidf_component newlib nvs_flash partition_table pthread soc spi_flash vfs wpa_supplicant xtensa
+-- Component paths: /home/edu48/.espressif/v5.5.5/esp-idf/components/app_update /home/edu48/.espressif/v5.5.5/esp-idf/components/bootloader /home/edu48/.espressif/v5.5.5/esp-idf/components/bootloader_support /home/edu48/.espressif/v5.5.5/esp-idf/components/cxx /home/edu48/.espressif/v5.5.5/esp-idf/components/efuse /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_app_format /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_bootloader_format /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_coex /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_common /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_gpio /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_spi /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_uart /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_driver_usb_serial_jtag /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_eth /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_event /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_hw_support /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_mm /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_netif /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_netif_stack /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_partition /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_phy /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_pm /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_psram /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_ringbuf /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_rom /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_security /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_system /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_timer /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_vfs_console /home/edu48/.espressif/v5.5.5/esp-idf/components/esp_wifi /home/edu48/.espressif/v5.5.5/esp-idf/components/esptool_py /home/edu48/.espressif/v5.5.5/esp-idf/components/freertos /home/edu48/.espressif/v5.5.5/esp-idf/components/hal /home/edu48/.espressif/v5.5.5/esp-idf/components/heap /home/edu48/.espressif/v5.5.5/esp-idf/components/log /home/edu48/.espressif/v5.5.5/esp-idf/components/lwip /home/edu48/robot_navigation/firmware/esp32/main /home/edu48/.espressif/v5.5.5/esp-idf/components/mbedtls /home/edu48/robot_navigation/firmware/esp32/managed_components/micro-ros__micro_ros_espidf_component /home/edu48/.espressif/v5.5.5/esp-idf/components/newlib /home/edu48/.espressif/v5.5.5/esp-idf/components/nvs_flash /home/edu48/.espressif/v5.5.5/esp-idf/components/partition_table /home/edu48/.espressif/v5.5.5/esp-idf/components/pthread /home/edu48/.espressif/v5.5.5/esp-idf/components/soc /home/edu48/.espressif/v5.5.5/esp-idf/components/spi_flash /home/edu48/.espressif/v5.5.5/esp-idf/components/vfs /home/edu48/.espressif/v5.5.5/esp-idf/components/wpa_supplicant /home/edu48/.espressif/v5.5.5/esp-idf/components/xtensa
+-- Configuring done (144.9s)
+-- Generating done (0.1s)
+-- Build files have been written to: /home/edu48/robot_navigation/firmware/esp32/build
