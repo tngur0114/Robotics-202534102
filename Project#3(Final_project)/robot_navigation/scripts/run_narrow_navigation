@@ -8,20 +8,17 @@ SOURCE_DIR="${WS_DIR}/src/final_project"
 
 FINAL_PARAMS="${SOURCE_DIR}/config/narrow_gate_footprint.yaml"
 PARAMS_FILE="${FINAL_PARAMS}"
-AUTO_ROUTE=false
-USE_GUI=true
-MODE=all
+MODE="${1:-}"
 
 usage() {
-  echo "Usage: $0 [gazebo|rviz|nav2] [--auto-route] [--headless]"
+  echo "Usage: $0 {gazebo|rviz|nav2} [--gate-footprint|--baseline]"
   echo 'Profiles: --gate-footprint (default) | --baseline'
 }
 
-case "${1:-}" in
-  gazebo|rviz|nav2)
-    MODE="$1"
-    shift
-    ;;
+case "$MODE" in
+  gazebo|rviz|nav2) shift ;;
+  --help|-h) usage; exit 0 ;;
+  *) usage >&2; exit 2 ;;
 esac
 
 while (($#)); do
@@ -30,17 +27,11 @@ while (($#)); do
       usage
       exit 0
       ;;
-    --auto-route)
-      AUTO_ROUTE=true
-      ;;
     --baseline)
       PARAMS_FILE="${SOURCE_DIR}/config/nav2_params.yaml"
       ;;
     --gate-footprint)
       PARAMS_FILE="${FINAL_PARAMS}"
-      ;;
-    --headless)
-      USE_GUI=false
       ;;
     *)
       echo "Unknown option: $1" >&2
@@ -51,21 +42,11 @@ while (($#)); do
   shift
 done
 
-if [[ "$MODE" != all && "$AUTO_ROUTE" == true ]]; then
-  echo "--auto-route requires the combined launch." >&2
-  exit 2
-fi
-
-if [[ -n "${ROS_DISTRO:-}" && -f "/opt/ros/${ROS_DISTRO}/setup.bash" ]]; then
-  source "/opt/ros/${ROS_DISTRO}/setup.bash"
-elif [[ -f /opt/ros/jazzy/setup.bash ]]; then
-  source /opt/ros/jazzy/setup.bash
-elif [[ -f /opt/ros/humble/setup.bash ]]; then
-  source /opt/ros/humble/setup.bash
-else
-  echo "ROS 2 setup.bash was not found under /opt/ros." >&2
+if [[ ! -f /opt/ros/jazzy/setup.bash ]]; then
+  echo "ROS 2 Jazzy is required." >&2
   exit 1
 fi
+source /opt/ros/jazzy/setup.bash
 
 if [[ ! -f "${WS_DIR}/install/setup.bash" ]]; then
   echo "Workspace is not built. Run these commands first:" >&2
@@ -90,18 +71,5 @@ if [[ "$MODE" == nav2 ]]; then
     use_composition:=False
 fi
 
-START_NAVIGATION=true
-if [[ "$MODE" == gazebo ]]; then
-  START_NAVIGATION=false
-fi
-
-exec ros2 launch final_project narrow_navigation.launch.py \
-  world:="${SOURCE_DIR}/worlds/narrow_world.world" \
-  map:="${WS_DIR}/map/narrow_map.yaml" \
-  params_file:="${PARAMS_FILE}" \
-  rviz_config:="${WS_DIR}/rviz/narrow_config.rviz" \
-  nav_to_bt_xml:="${WS_DIR}/behavior_trees/nav_to.xml" \
-  nav_thru_bt_xml:="${WS_DIR}/behavior_trees/nav_thru.xml" \
-  auto_route:="${AUTO_ROUTE}" \
-  use_gui:="${USE_GUI}" \
-  start_navigation:="${START_NAVIGATION}"
+exec ros2 launch final_project narrow_gazebo.launch.py \
+  world:="${SOURCE_DIR}/worlds/narrow_world.world"

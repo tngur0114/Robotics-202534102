@@ -12,7 +12,6 @@ from launch.actions import (
     AppendEnvironmentVariable,
     DeclareLaunchArgument,
     ExecuteProcess,
-    GroupAction,
     IncludeLaunchDescription,
     OpaqueFunction,
     RegisterEventHandler,
@@ -32,17 +31,10 @@ def generate_launch_description():
     turtlebot3_share = get_package_share_directory('turtlebot3_gazebo')
 
     world = LaunchConfiguration('world')
-    map_yaml = LaunchConfiguration('map')
-    params_file = LaunchConfiguration('params_file')
-    rviz_config = LaunchConfiguration('rviz_config')
-    nav_to_bt_xml = LaunchConfiguration('nav_to_bt_xml')
-    nav_thru_bt_xml = LaunchConfiguration('nav_thru_bt_xml')
     x_pose = LaunchConfiguration('x_pose')
     y_pose = LaunchConfiguration('y_pose')
     yaw = LaunchConfiguration('yaw')
     use_gui = LaunchConfiguration('use_gui')
-    auto_route = LaunchConfiguration('auto_route')
-    start_navigation = LaunchConfiguration('start_navigation')
 
     model_sdf = os.path.join(
         package_share, 'models', 'turtlebot3_burger', 'model.sdf'
@@ -107,55 +99,12 @@ def generate_launch_description():
         arguments=['--ros-args', '-p', f'config_file:={bridge_yaml}'],
         output='screen',
     )
-    nav2 = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(package_share, 'launch', 'nav_bringup_narrow.launch.py')
-        ),
-        launch_arguments={
-            'map': map_yaml,
-            'params_file': params_file,
-            'nav_to_bt_xml': nav_to_bt_xml,
-            'nav_thru_bt_xml': nav_thru_bt_xml,
-            'use_sim_time': 'true',
-            'autostart': 'true',
-            'use_composition': 'True',
-        }.items(),
-    )
-    rviz = Node(
-        package='rviz2',
-        executable='rviz2',
-        condition=IfCondition(use_gui),
-        arguments=['-d', rviz_config],
-        parameters=[{'use_sim_time': True}],
-        output='screen',
-    )
-    initial_pose = Node(
-        package='final_project',
-        executable='initial_pose_publisher',
-        parameters=[{'x': x_pose, 'y': y_pose, 'yaw': yaw}],
-        output='screen',
-    )
-    room_tour = Node(
-        package='final_project',
-        executable='narrow_room_tour',
-        condition=IfCondition(auto_route),
-        parameters=[{'use_sim_time': True}],
-        output='screen',
-    )
-
     return LaunchDescription([
         DeclareLaunchArgument('world', description='Absolute narrow_world.world path'),
-        DeclareLaunchArgument('map', description='Absolute narrow_map.yaml path'),
-        DeclareLaunchArgument('params_file', description='Absolute Nav2 YAML path'),
-        DeclareLaunchArgument('rviz_config', description='Absolute RViz config path'),
-        DeclareLaunchArgument('nav_to_bt_xml', description='Absolute nav_to.xml path'),
-        DeclareLaunchArgument('nav_thru_bt_xml', description='Absolute nav_thru.xml path'),
         DeclareLaunchArgument('x_pose', default_value='0.0'),
         DeclareLaunchArgument('y_pose', default_value='0.0'),
         DeclareLaunchArgument('yaw', default_value='0.0'),
         DeclareLaunchArgument('use_gui', default_value='true'),
-        DeclareLaunchArgument('auto_route', default_value='false'),
-        DeclareLaunchArgument('start_navigation', default_value='true'),
         SetEnvironmentVariable('TURTLEBOT3_MODEL', 'burger'),
         # Keep the client, spawner and bridge on the server for this launch.
         SetEnvironmentVariable('GZ_PARTITION', f'narrow_{uuid4().hex}'),
@@ -167,13 +116,4 @@ def generate_launch_description():
         gazebo_client,
         robot_state_publisher,
         TimerAction(period=2.0, actions=[bridge]),
-        GroupAction(
-            condition=IfCondition(start_navigation),
-            actions=[
-                TimerAction(period=5.0, actions=[nav2]),
-                TimerAction(period=7.0, actions=[rviz]),
-                TimerAction(period=9.0, actions=[initial_pose]),
-                TimerAction(period=18.0, actions=[room_tour]),
-            ],
-        ),
     ])

@@ -115,9 +115,27 @@ Global Costmap은 제공 지도의 0.05 m 해상도를 유지하고 벽 주변 �
 
 제출 구조로 취합한 별도 Docker 작업공간에서도 패키지를 새로 빌드하고 Gazebo와 Nav2를 분리 실행했다. 동일한 게이트 목표에 약 22초 만에 도달했고, Recovery는 0회였다.
 
-#### Gazebo 실행 및 재현
+#### Gazebo 실행 및 재현 (ROS 2 Jazzy)
 
-Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic 환경에서 실행한다. Project #2 Docker를 사용한다면 호스트의 저장소 루트에서 기존 공유 폴더 아래에 별도의 작업 복사본을 준비한다.
+Ubuntu 24.04 / ROS 2 Jazzy / Gazebo Harmonic 환경을 기준으로 한다. 시연에 성공한 Gazebo, RViz2, Nav2 분리 실행 방식을 사용하며, 초기 위치와 동서남북 목표는 RViz2에서 직접 지정한다. 목표 지정 이후 경로 계산, 장애물 회피 및 주행 제어는 Nav2가 자율적으로 수행한다.
+
+##### 1. 실습 환경 준비
+
+Jazzy가 설치된 실습실 PC에서는 저장소를 clone하고 Final Project의 robot_navigation 폴더에서 실행한다.
+
+```bash
+git clone https://github.com/tngur0114/Robotics-202534102.git
+cd "Robotics-202534102/Project#3(Final_project)/robot_navigation"
+source /opt/ros/jazzy/setup.bash
+cd colcon_ws
+rosdep install --from-paths src --ignore-src -r -y
+colcon build --symlink-install --packages-select final_project
+cd ..
+```
+
+Gazebo Harmonic, ROS-Gazebo Bridge, TurtleBot3 Gazebo, Nav2 및 RViz2가 설치되어 있어야 한다. 모든 터미널은 같은 ROS_DOMAIN_ID를 사용한다.
+
+기존 Project #2 Jazzy Docker를 사용한다면 호스트의 저장소 루트에서 별도의 작업 복사본을 준비한다.
 
 ```bash
 SOURCE="$PWD/Project#3(Final_project)/robot_navigation"
@@ -127,31 +145,45 @@ cp -a "$SOURCE/colcon_ws/"{src,map,behavior_trees,rviz} "$SIM_WS/colcon_ws/"
 cp "$SOURCE/scripts/run_narrow_navigation" "$SIM_WS/scripts/"
 ```
 
-호스트 터미널 세 개에서 각각 Docker에 접속한다. 새 작업 복사본은 Docker 내부의 `/home/project02/robot_navigation/final_project_submission`에 표시된다.
+위 경로는 기존 Project #2 Docker의 공유 폴더 구성을 전제로 한다. 호스트의 터미널 세 개에서 각각 아래 명령으로 Docker에 접속한다.
 
 ```bash
 sudo docker exec -it --user "$(id -u):$(id -g)" \
-  -e HOME=/home/project02 -e LIBGL_ALWAYS_SOFTWARE=1 \
+  -e DISPLAY="$DISPLAY" -e HOME=/home/project02 -e LIBGL_ALWAYS_SOFTWARE=1 \
   -w /home/project02/robot_navigation/final_project_submission \
   project02_jazzy bash
 ```
 
-Docker 내부에서 한 번 빌드한다.
+Docker에서 GUI가 표시되도록 기존 X11 공유 및 접근 권한 설정이 되어 있어야 한다. Docker 내부에서는 아래 빌드를 한 번 실행한다.
 
 ```bash
 source /opt/ros/jazzy/setup.bash
 (cd colcon_ws && colcon build --symlink-install --packages-select final_project)
 ```
 
-| 터미널 | Docker 내부 실행 명령 |
+##### 2. 터미널별 실행
+
+각 터미널에서 robot_navigation 폴더를 기준으로 다음 명령을 실행한다. 앞선 프로그램을 종료하지 않고 다음 터미널을 사용한다.
+
+| 터미널 | 실행 명령 |
 | --- | --- |
-| 1 | `./scripts/run_narrow_navigation gazebo` |
-| 2 | `./scripts/run_narrow_navigation rviz` |
-| 3 | `./scripts/run_narrow_navigation nav2 --gate-footprint` |
+| 1 — Gazebo, Robot State Publisher, Bridge | `./scripts/run_narrow_navigation gazebo` |
+| 2 — RViz2 | `./scripts/run_narrow_navigation rviz` |
+| 3 — Nav2 (Non-composition) | `./scripts/run_narrow_navigation nav2 --gate-footprint` |
 
-Gazebo에 Burger가 생성되고 RViz에 지도가 나타나면 `2D Pose Estimate`로 중앙 `(0, 0)`과 +X 방향을 지정한다. Navigation이 활성화되면 RViz의 `Nav2 Goal`로 방 안쪽 목표를 한 개씩 보낸다. 31 cm 게이트 시험의 목표는 `(5.58, 0.01)`과 +X 방향이다. 비교 시험에는 터미널 3의 옵션을 `--baseline`으로 바꾼다. `worlds/`의 원본은 작업 복사본에서 읽고 패키지에 설치하지 않는다.
+터미널 1에서 Burger 생성 및 센서 연결을 확인한 후 터미널 2와 3을 실행한다. RViz2는 example_costmap.rviz 기반의 final_config.rviz를 사용한다. Nav2는 use_composition=False로 실행하여 개별 프로세스로 구성한다. Navigation 및 Localization의 Lifecycle 활성화를 확인한다.
 
-`config/nav2_params.yaml`은 Project #2와 바이트 단위로 동일한 비교 기준이다. Narrow World 실행의 최종값은 `config/narrow_gate_footprint.yaml`로 분리했으며, 실제 PCB 로봇의 파라미터는 실제 장비와 지도를 바탕으로 별도 검증한다.
+##### 3. 초기 위치 및 Goal 지정
+
+1. RViz2의 2D Pose Estimate로 중앙 (0, 0) 및 +X 방향을 지정한다.
+2. Nav2 Goal로 동(−Y), 서(+Y), 남(−X), 북(+X) 각 방 내부의 목표 위치를 직접 지정한다. 방문 순서는 자유롭게 정하고, 각 목표 도달 후 다음 목표를 지정한다.
+3. 좁은 통로를 통과하는 주행 및 목표 도달을 Gazebo와 RViz2에서 확인한다.
+
+31 cm 북쪽 게이트 비교 시험 목표는 (5.58, 0.01), +X 방향이다. 기존 비교 설정을 실행하려면 터미널 3의 옵션을 --baseline으로 바꾼다.
+
+config/nav2_params.yaml은 Project #2의 비교 기준이고, Narrow World 성공 설정은 config/narrow_gate_footprint.yaml이다. 실제 PCB 로봇용 설정은 별도 검증한다. worlds/는 원본 보관용이며 setup.py 설치 대상에서 제외한다.
+
+현재 정리는 기존 분리 실행 코드에서 통합 실행 및 자동 목표 지정 부분만 제거한 것이다. 정리 후의 코드로 새로 실행 시험하지는 않았다.
 
 ### Project #2 — Behavior Tree Recovery
 
@@ -183,9 +215,11 @@ Gazebo에 Burger가 생성되고 RViz에 지도가 나타나면 `2D Pose Estimat
 | scripts/arduino-ide, groot2, idfsh | 수업 가이드 기반 실행 스크립트 (idfsh 경로 일반화) |
 | behavior_trees/nav_to.xml | Project #2 수정 BT |
 | map/custom_map.yaml, .pgm | Project #2 custom_world 지도, YAML image 이름 동기화 |
-| rviz/final_config.rviz | 20261206 example_costmap.rviz 임시 참조 |
-| rviz/narrow_config.rviz | Narrow World 시뮬레이션에서 사용한 RViz 화면 설정 |
-| launch/narrow_navigation.launch.py, nav_bringup_narrow.launch.py | Gazebo 및 Narrow World용 Nav2 실행 구성 |
+| rviz/final_config.rviz | 20261206 example_costmap.rviz 원본 기반, Narrow World 분리 실행에서 사용 |
+| launch/narrow_gazebo.launch.py | Gazebo, Robot State Publisher 및 Bridge 실행 |
+| launch/nav_bringup_narrow.launch.py | Narrow World용 Nav2 분리 실행 구성 |
+| scripts/run_narrow_navigation | Gazebo, RViz2, Nav2 터미널별 실행 |
+| behavior_trees/nav_thru.xml | 기존 분리 실행에서 Nav2가 참조하는 다중 목표 BT 설정 |
 | firmware/esp32/main/ | 20261212 MCU 통신 실습 원본 |
 | firmware/esp32/sdkconfig | Wi-Fi 및 Agent 주소를 비운 복사본 |
 | docs/ | Project #1 수도코드, 기존 BT 이미지, 기존 시연 영상 |

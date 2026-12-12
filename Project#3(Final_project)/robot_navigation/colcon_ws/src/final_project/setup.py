@@ -28,8 +28,6 @@ setup(
     entry_points={
         'console_scripts': [
             'simple_escape = final_project.simple_escape:main',
-            'initial_pose_publisher = final_project.initial_pose_publisher:main',
-            'narrow_room_tour = final_project.narrow_room_tour:main',
         ],
     },
 )
