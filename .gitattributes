@@ -1,0 +1,5 @@
+# Exclude generated build files from GitHub language statistics
+**/build/** linguist-generated=true
+**/install/** linguist-generated=true
+**/log/** linguist-generated=true
+**/managed_components/** linguist-vendored=true

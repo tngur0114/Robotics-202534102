@@ -1,0 +1,14 @@
+# ROS 2 / colcon
+build/
+install/
+log/
+
+# ESP-IDF
+managed_components/
+
+# Python
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
