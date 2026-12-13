@@ -1,6 +1,9 @@
 # Final Project | LiDAR 장애물 회피에서 Nav2 자율주행까지
 
-**로봇 자율주행 · 고수준 판단 및 저수준 제어**　김정민 · 전수혁
+202534102 전수혁
+
+**로봇 자율주행 · 고수준 판단 및 저수준 제어**　
+
 
 [발표 자료 PDF](docs/Final_Project_Presentation.pdf) · [과제 안내](https://github.com/kyu-rae-kim/GachonUniv-Robotics/tree/main/Final_Project) · [빌드 및 실행](#setup) · [파일 구성](#files)
 
