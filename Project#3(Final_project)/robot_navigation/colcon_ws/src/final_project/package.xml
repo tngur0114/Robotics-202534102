@@ -3,7 +3,7 @@
 <package format="3">
   <name>final_project</name>
   <version>0.1.0</version>
-  <description>Final Project ROS 2 simulation package (items 1-4).</description>
+  <description>LiDAR mapping, Nav2 recovery and PCB robot bringup.</description>
   <maintainer email="tngur0114@naver.com">tngur0114</maintainer>
   <license>Apache-2.0</license>
 
@@ -31,6 +31,14 @@
   <exec_depend>nav2_map_server</exec_depend>
   <exec_depend>std_srvs</exec_depend>
   <exec_depend>rosgraph_msgs</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>tf2_msgs</exec_depend>
+  <exec_depend>nav2_rviz_plugins</exec_depend>
+  <exec_depend>nav2_mppi_controller</exec_depend>
+  <exec_depend>teleop_twist_keyboard</exec_depend>
+  <test_depend>ament_copyright</test_depend>
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
 
   <export>

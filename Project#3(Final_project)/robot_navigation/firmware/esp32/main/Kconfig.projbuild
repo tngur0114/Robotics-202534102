@@ -1,0 +1,86 @@
+menu "Final Project 5 hardware"
+
+    config ITEM5_ROS_DOMAIN_ID
+        int "ROS_DOMAIN_ID used by the PC"
+        range -1 232
+        default -1
+
+    config ITEM5_LEFT_ENC_A
+        int "Left rear encoder A GPIO"
+        range -1 39
+        default 18
+
+    config ITEM5_LEFT_ENC_B
+        int "Left rear encoder B GPIO"
+        range -1 39
+        default 13
+
+    config ITEM5_RIGHT_ENC_A
+        int "Right rear encoder A GPIO (-1: unconfigured)"
+        range -1 39
+        default -1
+
+    config ITEM5_RIGHT_ENC_B
+        int "Right rear encoder B GPIO (-1: unconfigured)"
+        range -1 39
+        default -1
+
+    config ITEM5_LEFT_ENC_SIGN
+        int "Left encoder sign (1 or -1; 0: unconfigured)"
+        range -1 1
+        default 0
+
+    config ITEM5_RIGHT_ENC_SIGN
+        int "Right encoder sign (1 or -1; 0: unconfigured)"
+        range -1 1
+        default 0
+
+    config ITEM5_CONFIRM_LIDAR_PROTOCOL
+        bool "Confirm 0x54/0x2C, 47-byte LDROBOT format, raw angles increase clockwise"
+        default n
+
+    config ITEM5_LIDAR_RX
+        int "LiDAR UART2 RX GPIO"
+        range -1 39
+        default 16
+
+    config ITEM5_LIDAR_MIN_MM
+        int "Confirmed LiDAR minimum range in mm"
+        range 0 65534
+        default 0
+
+    config ITEM5_LIDAR_MAX_MM
+        int "Confirmed LiDAR maximum range in mm"
+        range 0 65535
+        default 0
+
+    config ITEM5_ENABLE_MOTORS
+        bool "Enable nonzero motor PWM on the confirmed lab PCB pinout"
+        default n
+
+    config ITEM5_MOTOR_MAX_PWM
+        int "Measured test duty cap (0-255; 0: disabled)"
+        range 0 255
+        default 0
+
+    config ITEM5_RADIUS_UM
+        int "Wheel radius (um), 0 disables odometry"
+        range 0 1000000
+        default 0
+
+    config ITEM5_TRACK_UM
+        int "Effective track (um), 0 disables odometry"
+        range 0 5000000
+        default 0
+
+    config ITEM5_TICKS_PER_REV
+        int "Counts per wheel revolution after x4 decoding, 0 disables odometry"
+        range 0 10000000
+        default 0
+
+    config ITEM5_MAX_TICK_RATE
+        int "Maximum validated counts per second per wheel, 0 disables odometry"
+        range 0 10000000
+        default 0
+
+endmenu

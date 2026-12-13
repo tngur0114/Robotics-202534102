@@ -1,0 +1,122 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: nav2_rviz_plugins/Navigation 2
+  Name: Navigation 2
+Visualization Manager:
+  Class: ''
+  Enabled: true
+  Value: true
+  Global Options:
+    Background Color: 33; 43; 56
+    Fixed Frame: map
+    Frame Rate: 15
+  Displays:
+  - Class: rviz_default_plugins/Map
+    Name: Map
+    Enabled: true
+    Value: true
+    Alpha: 1
+    Color Scheme: map
+    Draw Behind: true
+    Topic:
+      Value: /map
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+  - Class: rviz_default_plugins/LaserScan
+    Name: LiDAR
+    Enabled: true
+    Value: true
+    Style: Points
+    Size (Pixels): 4
+    Color Transformer: FlatColor
+    Color: 245; 86; 39
+    Topic:
+      Value: /scan
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+  - Class: rviz_default_plugins/RobotModel
+    Name: PCB robot
+    Enabled: true
+    Value: true
+    Description Source: Topic
+    Description Topic:
+      Value: /robot_description
+      Reliability Policy: Reliable
+      Durability Policy: Transient Local
+  - Class: rviz_default_plugins/Odometry
+    Name: Encoder odometry
+    Enabled: true
+    Value: true
+    Keep: 24
+    Position Tolerance: 0.12
+    Angle Tolerance: 0.4
+    Shape:
+      Value: Arrow
+      Color: 0; 142; 182
+      Alpha: 0.82
+      Shaft Length: 0.07
+      Shaft Radius: 0.015
+      Head Length: 0.07
+      Head Radius: 0.04
+    Covariance:
+      Value: false
+      Position:
+        Value: false
+      Orientation:
+        Value: false
+    Topic:
+      Value: /odom
+      Reliability Policy: Best Effort
+      Durability Policy: Volatile
+  - Class: rviz_default_plugins/TF
+    Name: TF
+    Enabled: false
+  - Class: rviz_default_plugins/Path
+    Name: Navigation path
+    Enabled: true
+    Topic:
+      Value: /plan
+      Reliability Policy: Reliable
+  - Class: rviz_default_plugins/Map
+    Name: Local costmap
+    Enabled: false
+    Color Scheme: costmap
+    Alpha: 0.45
+    Topic:
+      Value: /local_costmap/costmap
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+  - Class: rviz_default_plugins/Map
+    Name: Global costmap
+    Enabled: false
+    Color Scheme: costmap
+    Alpha: 0.45
+    Topic:
+      Value: /global_costmap/costmap
+      Reliability Policy: Reliable
+      Durability Policy: Volatile
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/SetInitialPose
+    Topic:
+      Value: /initialpose
+  - Class: nav2_rviz_plugins/GoalTool
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Target Frame: <Fixed Frame>
+      Scale: 75
+      X: 0.0
+      Y: 0.0
+      Angle: 0
+Window Geometry:
+  Width: 800
+  Height: 816
+  X: 0
+  Y: 0
+  Hide Left Dock: false
+  Hide Right Dock: true

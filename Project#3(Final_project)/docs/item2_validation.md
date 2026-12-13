@@ -22,4 +22,4 @@
 | 304.70초 | `ESCAPE_FORWARD: heading reached` |
 | 310.31초 | `MOVE: escaped: displaced at least 0.75 m` |
 
-[제어기별 변경 사항](../README.md#ros-2-fsm-및-custom-world-mapping) · [재현 명령](../README.md#2번-실행-방법)
+[제어기별 변경 사항](../README.md#item2) · [재현 명령](../README.md#run2)

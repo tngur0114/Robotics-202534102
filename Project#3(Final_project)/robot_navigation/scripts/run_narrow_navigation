@@ -8,11 +8,13 @@ SOURCE_DIR="${WS_DIR}/src/final_project"
 
 FINAL_PARAMS="${SOURCE_DIR}/config/narrow_gate_footprint.yaml"
 PARAMS_FILE="${FINAL_PARAMS}"
+MAP_NAME=narrow
+SPAWN=(x_pose:=0.0 y_pose:=0.0)
 MODE="${1:-}"
 
 usage() {
-  echo "Usage: $0 {gazebo|rviz|nav2} [--gate-footprint|--baseline]"
-  echo 'Profiles: --gate-footprint (default) | --baseline'
+  echo "Usage: $0 {gazebo|rviz|nav2} [--gate-footprint|--baseline|--custom-bt]"
+  echo 'Profiles: --gate-footprint (default) | --baseline | --custom-bt'
 }
 
 case "$MODE" in
@@ -21,14 +23,20 @@ case "$MODE" in
   *) usage >&2; exit 2 ;;
 esac
 
+if (( $# > 1 )); then usage >&2; exit 2; fi
 while (($#)); do
   case "$1" in
     --help|-h)
       usage
       exit 0
       ;;
+    --custom-bt)
+      MAP_NAME=custom
+      SPAWN=(x_pose:=-2.0 y_pose:=-0.5)
+      PARAMS_FILE="${SOURCE_DIR}/config/narrow_baseline.yaml"
+      ;;
     --baseline)
-      PARAMS_FILE="${SOURCE_DIR}/config/nav2_params.yaml"
+      PARAMS_FILE="${SOURCE_DIR}/config/narrow_baseline.yaml"
       ;;
     --gate-footprint)
       PARAMS_FILE="${FINAL_PARAMS}"
@@ -64,7 +72,7 @@ fi
 
 if [[ "$MODE" == nav2 ]]; then
   exec ros2 launch final_project nav_bringup_narrow.launch.py \
-    map:="${WS_DIR}/map/narrow_map.yaml" \
+    map:="${WS_DIR}/map/${MAP_NAME}_map.yaml" \
     params_file:="${PARAMS_FILE}" \
     nav_to_bt_xml:="${WS_DIR}/behavior_trees/nav_to.xml" \
     nav_thru_bt_xml:="${WS_DIR}/behavior_trees/nav_thru.xml" \
@@ -72,4 +80,4 @@ if [[ "$MODE" == nav2 ]]; then
 fi
 
 exec ros2 launch final_project narrow_gazebo.launch.py \
-  world:="${SOURCE_DIR}/worlds/narrow_world.world"
+  world:="${SOURCE_DIR}/worlds/${MAP_NAME}_world.world" "${SPAWN[@]}"

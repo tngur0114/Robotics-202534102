@@ -22,11 +22,12 @@ setup(
     zip_safe=True,
     maintainer='tngur0114',
     maintainer_email='tngur0114@naver.com',
-    description='Final Project ROS 2 simulation package (items 1-4).',
+    description='LiDAR mapping, Nav2 recovery and PCB robot bringup.',
     license='Apache-2.0',
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
+            'odom_dynamic_tf = final_project.odom_dynamic_tf:main',
             'simple_escape = final_project.simple_escape:main',
             'simple_escape_baseline = final_project.simple_escape_baseline:main',
             'simple_escape_fixed = final_project.simple_escape_fixed:main',
