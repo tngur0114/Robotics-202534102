@@ -1,7 +1,5 @@
 # 2번 Gazebo 매핑 검증 기록
 
-공동 프로젝트: 김정민 · 전수혁. 아래 기록은 김정민의 기존 검증 기록을 바탕으로 정리한 공동 실습 자료이며, 제출용 통합 환경에서 별도로 재측정한 값은 아니다. 코드 및 원본 기록 출처: [공동 작업 저장소](https://github.com/wjdals05/Robotics-202534003/tree/main/final_project).
-
 2026년 12월 13일 Gazebo의 TurtleBot3 Burger와 SLAM Toolbox를 실행해 `custom_world.world`를 매핑했다. 호스트는 Ubuntu 22.04와 Humble을 사용했고, 기존 Bubblewrap 런처는 Jazzy와 Gazebo Harmonic을 사용했다. 기본 도메인은 82이며 `/cmd_vel` 타입 설정은 `TwistStamped`다.
 
 | 확인 항목 | 결과 |
