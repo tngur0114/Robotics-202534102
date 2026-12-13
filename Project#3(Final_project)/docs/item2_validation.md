@@ -1,13 +1,13 @@
-> 출처: [동기 저장소의 검증 기록](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/item2_validation.md). 아래 수치와 시연은 원본 저장소의 기록이며, 이번 통합 환경에서 새로 측정한 값이 아니다.
+# 2번 Gazebo 매핑 검증 기록
 
-# 2번 Gazebo 매핑 참고 검증 기록
+공동 프로젝트: 김정민 · 전수혁. 아래 기록은 김정민의 기존 검증 기록을 바탕으로 정리한 공동 실습 자료이며, 제출용 통합 환경에서 별도로 재측정한 값은 아니다. 코드 및 원본 기록 출처: [공동 작업 저장소](https://github.com/wjdals05/Robotics-202534003/tree/main/final_project).
 
 2026년 12월 13일 Gazebo의 TurtleBot3 Burger와 SLAM Toolbox를 실행해 `custom_world.world`를 매핑했다. 호스트는 Ubuntu 22.04와 Humble을 사용했고, 기존 Bubblewrap 런처는 Jazzy와 Gazebo Harmonic을 사용했다. 기본 도메인은 82이며 `/cmd_vel` 타입 설정은 `TwistStamped`다.
 
 | 확인 항목 | 결과 |
 | --- | --- |
-| [개선 전 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_Local%20minima.webm) | 왼쪽 상단 모서리와 보라색 가로 장애물 사이에서 반복 주행. 약 59초의 18.12 m²에서 약 168초의 18.20 m²까지 관측 면적 증가 |
-| [개선 후 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_feedback%20auto.webm) | Gazebo와 RViz2 동시 표시 및 지도 갱신 확인. 로그 기준 초기 1.83 m², 마지막 20.07 m² |
+| 개선 전 시연 | 왼쪽 상단 모서리와 보라색 가로 장애물 사이에서 반복 주행. 약 59초의 18.12 m²에서 약 168초의 18.20 m²까지 관측 면적 증가 |
+| 개선 후 시연 | Gazebo와 RViz2 동시 표시 및 지도 갱신 확인. 로그 기준 초기 1.83 m², 마지막 20.07 m² |
 | 탈출 진입 | 6회. 반복 격자 방문 2회와 정체 감지 4회 |
 | 복귀 로그 | 5회. 여섯 번째는 탈출 회전 중 주행이 종료돼 복귀 여부 미검증 |
 | 정량 비교 범위 | 서로 다른 시점에서 녹화가 종료됐다. 동일 시간 동안의 지도 면적 차이와 월드 전체 탐색 완료 여부는 미검증 |

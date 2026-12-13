@@ -2,14 +2,16 @@
 
 [강사님 과제 안내](https://github.com/kyu-rae-kim/GachonUniv-Robotics/tree/main/Final_Project) | [Project #1](../Project%231/README.md) | [Project #2](../Project%232/README.md)
 
+<!-- PRESENTATION_LINK -->
+
 ## 1. 프로젝트 개요
 
-ESP32의 저수준 LiDAR 장애물 회피부터 ROS 2의 FSM 기반 회피·SLAM, Nav2 Costmap 및 MPPI 튜닝, Behavior Tree 기반 복구까지의 과정을 정리했다. 이번 제출 범위는 실습 1~4번이며, 실제 로봇 통합 자율주행은 범위에서 제외한다.
+ESP32의 저수준 LiDAR 장애물 회피부터 ROS 2의 FSM 기반 회피·SLAM, Nav2 Costmap 및 MPPI 튜닝, Behavior Tree 기반 복구까지의 과정을 정리했다. 이번 제출 범위는 실습 1~4번이다. 김정민·전수혁 공동 Final Project의 실습 구성, 구현 코드와 시연 결과를 정리하였다.
 
 | 실습 | 내용 | 자료 및 검증 상태 |
 | --- | --- | --- |
 | 1 | ESP32 저수준 장애물 회피 | demo6 및 실물 시연 확보 |
-| 2 | 탈출 기재를 포함한 FSM 및 custom_world 매핑 | 동기 저장소의 개선 코드·영상·검증 기록을 출처와 함께 취합; 본 통합본 재실행 전 |
+| 2 | 탈출 기재를 포함한 FSM 및 custom_world 매핑 | 비교·개선 FSM, Custom World 매핑 검증 기록 |
 | 3 | narrow_world 동서남북 네 방 자율주행 | 기존 성공 설정 및 시연 영상 유지 |
 | 4 | BT 기반 Navigation Recovery | 기존 개선 BT 및 두 가지 성공 시연 유지 |
 
@@ -63,10 +65,11 @@ ESP32에서 47바이트 LiDAR 패킷을 읽고 헤더 및 CRC를 검사한 뒤 1
 
 - [최종 Arduino 코드 demo6](robot_navigation/firmware/arduino/demo6/demo6.ino)
 - [알고리즘 수도코드 PDF](docs/project1_pseudocode.pdf)
-- [시연 영상](docs/videos/project1_demo.mp4)
+- [전체 시연 영상](docs/videos/project1_demo.mp4)
+<!-- PROJECT1_CLIP_LINK -->
 - [기존 개선 과정](../Project%231/README.md)
 
-아래 그림은 동기 저장소의 Project #1 수도코드 시각화 자료를 취합한 것이다.
+LiDAR 패킷 처리와 FSM 상태 전이를 수도코드로 정리하였다.
 
 ![Algorithm 1](docs/images/pseudocode_algorithm_1.png)
 ![Algorithm 2](docs/images/pseudocode_algorithm_2.png)
@@ -79,9 +82,9 @@ LiDAR `/scan`과 Odometry `/odom`을 입력으로 받아 장애물 회피 노드
 
 | 코드 | 역할 |
 | --- | --- |
-| [simple_escape.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape.py) | 본인 수업 실습 원본, MOVE/TURN/ESCAPE |
-| [simple_escape_baseline.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_baseline.py) | 동기 비교 제어기: 두 번의 회전 후 후진 및 150° 회전 |
-| [simple_escape_fixed.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_fixed.py) | 동기 개선 제어기: 방문 격자, 정체 감지, 후보 방향 평가 및 실제 이동 검증 |
+| [simple_escape.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape.py) | 수업 실습 원본, MOVE/TURN/ESCAPE |
+| [simple_escape_baseline.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_baseline.py) | 비교 제어기: 두 번의 회전 후 후진 및 150° 회전 |
+| [simple_escape_fixed.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_fixed.py) | 개선 제어기: 방문 격자, 정체 감지, 후보 방향 평가 및 실제 이동 검증 |
 
 기존 회피는 기준 위치에서 0.10 m 이상 이동하면 회전 횟수가 초기화되어 반복 경로에 빠질 수 있다. 개선본은 0.45 m 격자의 방문 횟수와 최근 24개 방문 기록을 사용한다. 같은 셀을 3회 이상 방문하거나 10개 이상 기록에서 재방문 비율이 75% 이상이면 반복 경로를 표시한다. 약 8초 동안 이동이 0.18 m 미만인 경우도 별도 감지한다.
 
@@ -123,15 +126,13 @@ bash scripts/mapping.sh save item2_mapping_result
 
 #### 2번 시연 자료 및 결과
 
-![동기 저장소 매핑 참고 이미지](docs/images/item2_mapping_result.png)
+![Custom World 매핑 결과](docs/images/item2_mapping_result.png)
 
-- [개선 전 반복 주행 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_Local%20minima.webm)
-- [개선 후 자동 매핑 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_feedback%20auto.webm)
-- [원본 검증 기록 취합](docs/item2_validation.md)
+<!-- ITEM2_VIDEO_LINKS -->
+- [매핑 검증 기록](docs/item2_validation.md)
 - [예행 주행 지도](robot_navigation/colcon_ws/map/item2_reference/custom_map.yaml)
-- [1~2번 참고 발표 PDF](docs/item1_2_reference.pdf) (동기 자료)
 
-동기 저장소의 2026년 12월 13일 기록에서는 탈출 6회 중 5회 복귀를 확인했고, 마지막 시도는 종료되어 미검증이다. 개선 주행의 관측 면적은 1.83 m²에서 20.07 m²로 증가했다. 비교 영상의 종료 시간이 다르므로 동일 시간 기준 성능 개선이나 전체 탐색 완료는 입증되지 않았다. 이 수치는 원본 기록이며 본 통합본의 실측값이 아니다. 영상은 대용량 전송 제한으로 원본 링크를 사용한다.
+2026년 12월 13일 공동 실습 기록에서는 탈출 6회 중 5회 복귀를 확인했고, 마지막 시도는 종료되어 미검증이다. 개선 주행의 관측 면적은 1.83 m²에서 20.07 m²로 증가했다. 비교 영상의 종료 시간이 다르므로 동일 시간 기준 성능 개선이나 전체 탐색 완료는 입증되지 않았다. 위 수치는 공동 실습의 기존 검증 기록이며, 현재 제출 경로에서 다시 측정한 값은 아니다.
 
 ### Narrow World Navigation
 
@@ -257,35 +258,38 @@ config/nav2_params.yaml은 Project #2의 비교 기준이고, Narrow World 성�
 - [추가 장애물 시연](docs/videos/Final_success_Auto_driving.mp4)
 - [기존 Project #2 상세 README](../Project%232/README.md)
 
+![Initial Pose 복구 결과](docs/images/initial_pose_result.png)
+![추가 장애물 경로 복구 결과](docs/images/obstacle_result.png)
+
 #### 4번 재현 방법
 
 3번과 같은 분리 실행 환경에서 RViz2의 2D Pose Estimate를 의도적으로 잘못 지정하거나 Gazebo에서 경로에 장애물을 추가한 뒤 Nav2 Goal을 지정한다. 목표 도달 및 복구 동작을 확인한다. 기존 시연 영상은 Project #2의 검증 자료이며, Narrow World에서의 동일 실패 상황 재현은 별도 검증이 필요하다.
 
-## 5. 제출 파일 구성 및 출처
+## 5. 제출 파일 구성
 
 | 파일 | 설명 |
 | --- | --- |
-| firmware/arduino/demo6/demo6.ino | 본인 Project #1 최종 Arduino 코드 |
-| final_project/simple_escape.py | 본인 3_lidar 실습 원본 |
-| final_project/simple_escape_baseline.py, simple_escape_fixed.py | 동기 비교 및 개선 FSM 코드 |
-| launch/mapping.launch.py, scripts/mapping.sh | 동기 2번 실행 구성을 제출 경로에 맞게 수정 |
+| firmware/arduino/demo6/demo6.ino | Project #1 최종 Arduino 코드 |
+| final_project/simple_escape.py | 3_lidar 실습 원본 |
+| final_project/simple_escape_baseline.py, simple_escape_fixed.py | 비교 및 개선 FSM 코드 |
+| launch/mapping.launch.py, scripts/mapping.sh | Custom World 매핑 실행 구성 |
 | config/mapper_params_online_async.yaml, mapping_gui.config, item2_burger_bridge.yaml | 2번 SLAM, Gazebo 및 TwistStamped 설정 |
 | worlds/item2/custom_world.world, rviz/item2_mapping.rviz | 2번 전용 환경; 기존 파일과 분리 |
-| map/item2_reference/custom_map.yaml, .pgm | 동기 예행 주행 지도 (개선 영상의 최종 지도 아님) |
-| config/narrow_gate_footprint.yaml, nav2_params.yaml | 본인 3번 최종 및 비교 설정 |
+| map/item2_reference/custom_map.yaml, .pgm | 예행 주행 지도 (개선 영상의 최종 지도 아님) |
+| config/narrow_gate_footprint.yaml, nav2_params.yaml | 3번 최종 및 비교 설정 |
 | launch/narrow_gazebo.launch.py, nav_bringup_narrow.launch.py, scripts/run_narrow_navigation | 기존 3~4번 분리 실행 |
 | behavior_trees/nav_to.xml, nav_thru.xml | 기존 Project #2 BT 설정 |
-| map/narrow_map.yaml, .pgm, custom_map.yaml, .pgm | 본인 기존 시뮬레이션 지도 |
-| docs/ | 수도코드, FSM 그림, BT 이미지, 시연 영상, 동기 참고 자료 |
+| map/narrow_map.yaml, .pgm, custom_map.yaml, .pgm | 시뮬레이션 지도 |
+| docs/ | 수도코드, FSM 그림, BT 이미지, 시연 영상 |
 | setup.py, package.xml, test/ | 실행 항목과 의존성 및 센서 콜백 테스트 |
 
-동기 자료 출처: [wjdals05/Robotics-202534003 — final_project](https://github.com/wjdals05/Robotics-202534003/tree/main/final_project). 동기 코드·지도·그림·발표 자료 및 영상의 출처는 위에 표시했으며, 본인 독립 실험 결과로 표시하지 않았다. 원본 저장소에 별도의 라이선스가 명시되어 있지 않으므로 재배포 및 수업 제출 허용 여부는 확인해야 한다.
+공동 작업 및 자료 출처는 [매핑 검증 기록](docs/item2_validation.md)에 정리하였다.
 
 ## 6. 제출 상태 및 남은 검증
 
-- 1번: 본인 최종 코드, 수도코드, 시연 영상 확보.
-- 2번: FSM 코드, 그림, 실행 설정 및 원본 시연 링크 취합. 통합본의 Jazzy 빌드와 Gazebo 재실행 필요.
+- 1번: 최종 코드, 수도코드, 시연 영상 확보.
+- 2번: FSM 코드, 그림, 실행 설정 및 매핑 검증 기록 확보. 통합본의 Jazzy 빌드와 Gazebo 재실행 필요.
 - 3번: 기존 성공 Costmap/MPPI 설정 및 네 방 방문 영상 보존.
 - 4번: 기존 수정 BT, 스크린샷, 초기 위치 오류 및 장애물 시연 영상 보존.
 
-이번 취합에서는 실제 로봇 통합 자율주행 항목과 미완료 ESP-IDF 펌웨어 복사본을 제외했다. 강사님이 요구한 실기용 통합 Launch, 실측 지도 등은 이번 제출 범위 밖이다. 본인의 1~4번 전체 최종 발표 PDF는 별도 제출해야 한다. 동기 참고 PDF는 이를 대체하지 않는다. 기존 수업 폴더, Project #1 및 Project #2 원본은 변경하지 않았다.
+기존 수업 폴더와 Project #1, Project #2 원본은 변경하지 않았다.
