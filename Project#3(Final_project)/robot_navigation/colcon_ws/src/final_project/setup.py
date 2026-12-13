@@ -10,7 +10,7 @@ setup(
     data_files=[
         ('share/ament_index/resource_index/packages', ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        ('share/' + package_name + '/config', glob('config/*.yaml')),
+        ('share/' + package_name + '/config', glob('config/*.yaml') + glob('config/*.config')),
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
         ('share/' + package_name + '/urdf', glob('urdf/*.urdf')),
         (
@@ -22,12 +22,14 @@ setup(
     zip_safe=True,
     maintainer='tngur0114',
     maintainer_email='tngur0114@naver.com',
-    description='Final Project ROS 2 integration package (draft).',
+    description='Final Project ROS 2 simulation package (items 1-4).',
     license='Apache-2.0',
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
             'simple_escape = final_project.simple_escape:main',
+            'simple_escape_baseline = final_project.simple_escape_baseline:main',
+            'simple_escape_fixed = final_project.simple_escape_fixed:main',
         ],
     },
 )

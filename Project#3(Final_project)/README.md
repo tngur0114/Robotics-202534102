@@ -1,76 +1,137 @@
 # Final Project — 로봇 자율주행: 고수준 판단 및 저수준 제어
 
-> 제출 구조 취합 초안. 현재 저장소에 존재하는 수업 및 프로젝트 파일을 우선 정리하였다. 실제 하드웨어 통합 실행 파일과 실측 지도는 추가해야 하며, 최종 통합 실행을 검증하지 않았다.
+[강사님 과제 안내](https://github.com/kyu-rae-kim/GachonUniv-Robotics/tree/main/Final_Project) | [Project #1](../Project%231/README.md) | [Project #2](../Project%232/README.md)
 
 ## 1. 프로젝트 개요
 
-Project #1의 ESP32 기반 장애물 회피, ROS 2 FSM과 SLAM, Nav2의 Costmap 및 MPPI, Behavior Tree 기반 복구를 종합하고 Gazebo 기반 자율주행을 실제 로봇으로 확장하는 것이 목표이다.
+ESP32의 저수준 LiDAR 장애물 회피부터 ROS 2의 FSM 기반 회피·SLAM, Nav2 Costmap 및 MPPI 튜닝, Behavior Tree 기반 복구까지의 과정을 정리했다. 이번 제출 범위는 실습 1~4번이며, 실제 로봇 통합 자율주행은 범위에서 제외한다.
 
-## 2. 개발 환경 및 필수 의존성
+| 실습 | 내용 | 자료 및 검증 상태 |
+| --- | --- | --- |
+| 1 | ESP32 저수준 장애물 회피 | demo6 및 실물 시연 확보 |
+| 2 | 탈출 기재를 포함한 FSM 및 custom_world 매핑 | 동기 저장소의 개선 코드·영상·검증 기록을 출처와 함께 취합; 본 통합본 재실행 전 |
+| 3 | narrow_world 동서남북 네 방 자율주행 | 기존 성공 설정 및 시연 영상 유지 |
+| 4 | BT 기반 Navigation Recovery | 기존 개선 BT 및 두 가지 성공 시연 유지 |
 
-- Ubuntu 24.04 / ROS 2 Jazzy (수업 및 Project #2 시뮬레이션 기준)
-- Nav2, SLAM Toolbox, RViz2, robot_state_publisher, TF2, micro-ROS Agent, colcon
-- Gazebo Harmonic 및 ROS-Gazebo Bridge (시뮬레이션 시)
-- ESP-IDF 5.5.5 및 micro-ROS ESP-IDF Component 24.0.0 (기존 펌웨어 lock 기준)
-- Groot2 및 Arduino IDE (각 프로젝트 검토용)
+## 2. 개발 환경
 
-실제 로봇의 통신 방식, ROS_DOMAIN_ID, Agent 주소와 포트는 장비별 설정을 확인하여 맞춘다. 원본 수업 main.cpp는 Domain ID 12와 Int32 통신 예제이며 최종 LiDAR/Encoder/Motor 통합 펌웨어가 아니다. 새 sdkconfig에는 접속 정보를 복제하지 않았으므로 `idf.py menuconfig`로 설정한다. Wi-Fi 비밀번호를 다시 GitHub에 올리지 않는다.
+- Ubuntu 24.04 / ROS 2 Jazzy, Gazebo Harmonic, TurtleBot3 Burger, RViz2
+- SLAM Toolbox, Nav2, ROS-Gazebo Bridge, robot_state_publisher, colcon, rosdep
+- Project #1: ESP32, 2D LiDAR, 4륜 이동 로봇, Arduino IDE
+- Groot2: Behavior Tree XML 확인 및 편집
 
-## 3. 실행 방법 (통합 완료 후 적용할 경로 설계)
-
-아래는 제출 디렉토리와 별도의 실제 작업공간을 사용하는 방법이다. 최종 Launch 파일과 실제 지도 및 odom 노드가 아직 없기 때문에 현재 단일 명령 실행은 불가능하다. 아래 cp 경로는 제안된 공통 런타임 위치이며, 완성될 Launch는 동일 경로를 Launch 인자 또는 환경에 따라 해석하도록 맞춰야 한다.
+## 3. 실행 환경 준비
 
 ```bash
 git clone https://github.com/tngur0114/Robotics-202534102.git
-cd Robotics-202534102
-SUBMISSION="$PWD/Project#3(Final_project)/robot_navigation/colcon_ws"
-WS="$HOME/robot_navigation/colcon_ws"
-mkdir -p "$WS/src" "$WS/behavior_trees" "$WS/map" "$HOME/.rviz2"
-cp -a "$SUBMISSION/src/final_project" "$WS/src/"
-cp "$SUBMISSION/behavior_trees/nav_to.xml" "$WS/behavior_trees/"
-cp "$SUBMISSION/rviz/final_config.rviz" "$HOME/.rviz2/"
-cp "$SUBMISSION/map/custom_map."{yaml,pgm} "$WS/map/"
-cp "$SUBMISSION/map/narrow_map."{yaml,pgm} "$WS/map/"
-# 실제 로봇으로 final_map을 생성한 뒤 YAML, PGM을 함께 복사
-# cp "$SUBMISSION/map/final_map."{yaml,pgm} "$WS/map/"
+cd "Robotics-202534102/Project#3(Final_project)/robot_navigation"
 source /opt/ros/jazzy/setup.bash
-cd "$WS"
+cd colcon_ws
 rosdep install --from-paths src --ignore-src -r -y
 colcon build --symlink-install --packages-select final_project
 source install/setup.bash
-# 전체 통합 완료 후 실행
-# ros2 launch final_project full_navigation.launch.py
+cd ..
 ```
 
-향후 full_navigation.launch.py는 패키지 내부 설정과 URDF에 대해 get_package_share_directory()를 사용하고, 별도 복사한 RViz 설정, BT XML, 지도 YAML은 명시적인 경로/Launch 인자로 받아야 한다. 실제 로봇은 use_sim_time=false로 실행하며, MCU/Agent 연결을 확인한 뒤 구동한다. worlds/는 보관용이며 setup.py 설치 대상에서 제외하였다.
-
-### 수업용 실행 스크립트
-
-강사님의 [수업가이드.ipynb](https://github.com/kyu-rae-kim/GachonUniv-Robotics/blob/main/%EC%88%98%EC%97%85%EA%B0%80%EC%9D%B4%EB%93%9C.ipynb) 44절, D절, E절을 기반으로 스크립트를 구성하였다. Arduino IDE와 Groot2는 가이드에서 지정한 /opt 경로에 설치되어 있어야 한다. idfsh는 ESP-IDF 5.5.5 활성화 스크립트를 ~/.espressif에서 찾으며, 다른 위치에 설치했거나 설치가 여러 개라면 IDF_ACTIVATE_SCRIPT 환경 변수에 사용할 파일의 절대 경로를 명시한다.
+별도 작업공간에 복사할 때는 경로 구조를 그대로 유지한다. `worlds/`는 강사님 요구에 따라 setup.py 설치 대상에 포함하지 않는다. Launch 파일의 패키지 설정은 get_package_share_directory()로 찾고 지도, BT, RViz 및 world는 스크립트에서 실제 경로를 전달한다.
 
 ```bash
-# 위 SUBMISSION 변수를 설정한 터미널에서 실행
-mkdir -p "$HOME/robot_navigation/scripts"
-cp "$SUBMISSION/../scripts/"{arduino-ide,groot2,idfsh} "$HOME/robot_navigation/scripts/"
-chmod +x "$HOME/robot_navigation/scripts/"{arduino-ide,groot2,idfsh}
-# 필요 시 직접 실행
-"$HOME/robot_navigation/scripts/idfsh"
+# 위 robot_navigation 폴더에서 실행
+WS="$HOME/robot_navigation/colcon_ws"
+mkdir -p "$WS"/{src,map,behavior_trees,rviz} "$WS/../scripts"
+cp -a colcon_ws/src/final_project "$WS/src/"
+cp -a colcon_ws/map/. "$WS/map/"
+cp -a colcon_ws/behavior_trees/. "$WS/behavior_trees/"
+cp -a colcon_ws/rviz/. "$WS/rviz/"
+cp -a scripts/. "$WS/../scripts/"
 ```
 
-각 도구 자체의 설치나 시스템 링크 생성은 이 저장소에서 자동 수행하지 않는다. Arduino IDE 스크립트의 --no-sandbox 옵션은 강사님 가이드 원문에 따른 것이므로 신뢰할 수 있는 AppImage 및 환경에서만 사용한다.
-
-## 4. 이론적 배경 및 프로젝트 결과
+## 4. 이론적 배경 및 실습 결과
 
 ### Project #1 — 저수준 장애물 회피
 
-ESP32에서 LiDAR 측정값을 처리하고 전방 장애물 감지, 방향 판단, 후진·회전 탈출을 조합하였다. 데모별 개선 과정은 [기존 Project #1 README](../Project%231/README.md)를 참조한다.
+ESP32에서 47바이트 LiDAR 패킷을 읽고 헤더 및 CRC를 검사한 뒤 12개 측정점의 각도·거리를 파싱한다. 장착 방향에 맞춰 앞 180°, 좌 90°, 우 270°, 뒤 0°를 기준으로 각 방향의 70° 영역을 세 구간으로 나누고 유효 데이터를 확인한다. FSM으로 모터 PWM을 직접 제어한다.
 
+| 상태 | 동작 및 전이 조건 |
+| --- | --- |
+| STOPPED | 새 스캔 확인 후 전방 450 mm 초과 시 전진, 회전 또는 후진 가능 여부 판단 |
+| FORWARD | 전방 350 mm 이하이면 정지 |
+| TURNING | 회전 방향과 전체 최소 거리 220 mm 초과 시 회전; 최대 350 ms |
+| REVERSING | 후방 450 mm 초과 시 후진; 최대 400 ms, 후방 350 mm 이하이면 정지 |
+
+출발·정지 거리 기준을 다르게 해 경계에서의 진동을 줄였고, 패킷 150 ms 또는 스캔 400 ms 타임아웃에는 정지한다. 초기 PWM 200 이후 전진 160, 회전 175, 후진 150을 적용한다.
+
+- [최종 Arduino 코드 demo6](robot_navigation/firmware/arduino/demo6/demo6.ino)
 - [알고리즘 수도코드 PDF](docs/project1_pseudocode.pdf)
-- [Project #1 시연 영상](docs/videos/project1_demo.mp4)
+- [시연 영상](docs/videos/project1_demo.mp4)
+- [기존 개선 과정](../Project%231/README.md)
+
+아래 그림은 동기 저장소의 Project #1 수도코드 시각화 자료를 취합한 것이다.
+
+![Algorithm 1](docs/images/pseudocode_algorithm_1.png)
+![Algorithm 2](docs/images/pseudocode_algorithm_2.png)
+
+Arduino IDE에서 demo6.ino를 열고 ESP32 보드를 선택한다. 실제 로봇 배선과 센서 방향이 일치하는지 확인하고 바퀴를 들어 안전하게 시험한다.
 
 ### ROS 2 FSM 및 Custom World Mapping
 
-기존 simple_escape.py의 MOVE, TURN, ESCAPE 상태를 재사용한다. LiDAR 및 Odometry를 이용한 상태 전환 원리는 [2026-11-28 수업 자료](../20261128/README.md)를 참고한다. 해당 FSM의 최종 custom_world 매핑 영상과 FSM Diagram은 아직 취합되지 않았다.
+LiDAR `/scan`과 Odometry `/odom`을 입력으로 받아 장애물 회피 노드가 `/cmd_vel`을 생성한다. SLAM Toolbox는 스캔과 TF로 `/map`을 작성하고 RViz2가 이를 시각화한다. 지도는 주행 판단이 아니라 시연의 관측 면적 확인에 사용한다.
+
+| 코드 | 역할 |
+| --- | --- |
+| [simple_escape.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape.py) | 본인 수업 실습 원본, MOVE/TURN/ESCAPE |
+| [simple_escape_baseline.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_baseline.py) | 동기 비교 제어기: 두 번의 회전 후 후진 및 150° 회전 |
+| [simple_escape_fixed.py](robot_navigation/colcon_ws/src/final_project/final_project/simple_escape_fixed.py) | 동기 개선 제어기: 방문 격자, 정체 감지, 후보 방향 평가 및 실제 이동 검증 |
+
+기존 회피는 기준 위치에서 0.10 m 이상 이동하면 회전 횟수가 초기화되어 반복 경로에 빠질 수 있다. 개선본은 0.45 m 격자의 방문 횟수와 최근 24개 방문 기록을 사용한다. 같은 셀을 3회 이상 방문하거나 10개 이상 기록에서 재방문 비율이 75% 이상이면 반복 경로를 표시한다. 약 8초 동안 이동이 0.18 m 미만인 경우도 별도 감지한다.
+
+후보 방향은 15° 간격으로 평가하고 ±25° 범위의 최소 거리가 0.38 m 미만이면 제외한다. 여유 거리와 예상 위치의 방문 횟수(1/(1+n))를 함께 고려하여 회전 방향을 선택한다. 탈출에서는 미방문 구역의 가중치를 높인다.
+
+![FSM diagram](docs/images/item2_fsm.svg)
+
+| 상태 | 전이 조건 |
+| --- | --- |
+| MOVE | 전방 0.30 m 초과 시 전진, 장애물은 TURN, 반복 방문·정체·반복 회전은 ESCAPE_BACK |
+| TURN | 목표 yaw 오차 0.07 rad 이내이면 MOVE |
+| ESCAPE_BACK | 후방 0.32 m 초과에서 최대 1.4초 또는 0.16 m 후진 후 ESCAPE_TURN |
+| ESCAPE_TURN | 목표 yaw 도달 후 ESCAPE_FORWARD |
+| ESCAPE_FORWARD | 0.75 m 이동하면 MOVE; 장애물 또는 12초 초과 시 재탈출 |
+| STOP | 회전 15초 초과 또는 탈출 재시도 한계 도달 시 정지 |
+
+센서 수신이 0.8초 이상 지연되면 0속도를 보낸다. 다른 /cmd_vel 발행자가 감지되면 주행을 비활성화한다. 이 개선 코드는 Gazebo용이며 실제 로봇에 바로 적용하지 않는다.
+
+#### 2번 실행 방법
+
+Jazzy 터미널 두 개에서 robot_navigation 폴더를 기준으로 실행한다. 기존 Narrow World 및 Nav2는 먼저 종료한다.
+
+```bash
+# 터미널 1: 시뮬레이션, SLAM, RViz, 개선 제어기 (정지 상태)
+bash scripts/mapping.sh prepare
+# 비교 제어기를 실행할 경우: bash scripts/mapping.sh prepare controller:=baseline
+```
+
+```bash
+# 터미널 2: 토픽 확인 후 주행
+bash scripts/mapping.sh inspect
+bash scripts/mapping.sh start
+# 녹화 후 주행 정지, 지도 저장
+bash scripts/mapping.sh stop
+bash scripts/mapping.sh save item2_mapping_result
+```
+
+기본 ROS 도메인 82, Gazebo partition item2-82를 사용한다. 다른 도메인이 필요하면 모든 터미널에 동일하게 ITEM2_DOMAIN을 지정한다. 2번은 TwistStamped 브리지를 별도로 사용하며, 3~4번의 기존 Twist 브리지, 세계 파일, RViz 및 지도와 분리하였다. 새 지도는 map/item2_mapping_result.yaml 및 .pgm으로 저장한다.
+
+#### 2번 시연 자료 및 결과
+
+![동기 저장소 매핑 참고 이미지](docs/images/item2_mapping_result.png)
+
+- [개선 전 반복 주행 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_Local%20minima.webm)
+- [개선 후 자동 매핑 영상](https://github.com/wjdals05/Robotics-202534003/blob/main/final_project/docs/videos/2_feedback%20auto.webm)
+- [원본 검증 기록 취합](docs/item2_validation.md)
+- [예행 주행 지도](robot_navigation/colcon_ws/map/item2_reference/custom_map.yaml)
+- [1~2번 참고 발표 PDF](docs/item1_2_reference.pdf) (동기 자료)
+
+동기 저장소의 2026년 12월 13일 기록에서는 탈출 6회 중 5회 복귀를 확인했고, 마지막 시도는 종료되어 미검증이다. 개선 주행의 관측 면적은 1.83 m²에서 20.07 m²로 증가했다. 비교 영상의 종료 시간이 다르므로 동일 시간 기준 성능 개선이나 전체 탐색 완료는 입증되지 않았다. 이 수치는 원본 기록이며 본 통합본의 실측값이 아니다. 영상은 대용량 전송 제한으로 원본 링크를 사용한다.
 
 ### Narrow World Navigation
 
@@ -187,7 +248,7 @@ config/nav2_params.yaml은 Project #2의 비교 기준이고, Narrow World 성�
 
 ### Project #2 — Behavior Tree Recovery
 
-기존 BT의 시스템 복구 조건에 시작 위치 오류를 포함하고, AMCL 재초기화·회전 관측·대기·Costmap 초기화로 이루어진 RelocalizationRecovery 분기를 추가하였다. 잘못된 Initial Pose 및 추가 장애물에 대한 대표 시연에서 목표 도달을 확인하였다. 개별 노드 실행 순서와 복구 성공률은 정량 계측하지 않았다.
+기존 BT의 시스템 복구 조건에 시작 위치 오류를 포함하고, AMCL 재초기화·회전 관측·대기·Costmap 초기화로 이루어진 RelocalizationRecovery 분기를 추가하였다. 잘못된 Initial Pose 및 추가 장애물에 대한 대표 시연에서 목표 도달을 확인하였다. `InvalidStartPose`는 planner 오류 203(START_OUTSIDE_MAP), 205(START_OCCUPIED)를 시스템 Recovery 진입 조건에 추가한다. RoundRobin의 기존 Costmap 초기화, Spin, Wait, BackUp 사이에 RelocalizationRecovery(AMCL 전역 재초기화 → 180° 회전 → 2초 대기 → local/global Costmap 초기화)를 배치했다. 이후 상위 RecoveryNode가 Navigation을 다시 시도한다. 개별 노드 실행 순서와 복구 성공률은 정량 계측하지 않았다.
 
 ![기본 BT](docs/images/bt_baseline.png)
 ![개선 BT](docs/images/bt_improved_relocalization.png)
@@ -196,48 +257,35 @@ config/nav2_params.yaml은 Project #2의 비교 기준이고, Narrow World 성�
 - [추가 장애물 시연](docs/videos/Final_success_Auto_driving.mp4)
 - [기존 Project #2 상세 README](../Project%232/README.md)
 
-### 실제 로봇 자율주행
+#### 4번 재현 방법
 
-실제 LiDAR Scan, Encoder 기반 Odometry 및 동적 TF, 정적 URDF TF, ROS2-MCU 구동 계층을 연결하여 Mapping 및 Navigation을 수행할 예정이며, 현재 저장소의 통신 실습 파일만으로는 실제 자율주행 성공을 확인할 수 없다.
+3번과 같은 분리 실행 환경에서 RViz2의 2D Pose Estimate를 의도적으로 잘못 지정하거나 Gazebo에서 경로에 장애물을 추가한 뒤 Nav2 Goal을 지정한다. 목표 도달 및 복구 동작을 확인한다. 기존 시연 영상은 Project #2의 검증 자료이며, Narrow World에서의 동일 실패 상황 재현은 별도 검증이 필요하다.
 
-## 5. 파일 설명
+## 5. 제출 파일 구성 및 출처
 
-| 파일 | 출처 및 상태 |
+| 파일 | 설명 |
 | --- | --- |
-| config/nav2_params.yaml | Project #2 STEP 1 시뮬레이션 성공 설정 (임시 참조) |
-| config/narrow_gate_footprint.yaml | Narrow World 최종 Gazebo 설정 |
-| final_project/simple_escape.py | 20261128 FSM 원본 |
-| package.xml / setup.py / setup.cfg | 11_bt 기반 패키지명과 설치 경로 정리, worlds 미설치 |
-| worlds/custom_world.world | Project #2 시뮬레이션 원본 |
-| worlds/narrow_world.world | 강사님 sample_code/ROS/worlds 원본 |
-| map/narrow_map.yaml, .pgm | 강사님 sample_code/ROS/map 원본 (해상도 0.05 m) |
-| urdf/pcb_robot.urdf | 강사님 sample_code/ROS/urdf 원본 |
-| scripts/arduino-ide, groot2, idfsh | 수업 가이드 기반 실행 스크립트 (idfsh 경로 일반화) |
-| behavior_trees/nav_to.xml | Project #2 수정 BT |
-| map/custom_map.yaml, .pgm | Project #2 custom_world 지도, YAML image 이름 동기화 |
-| rviz/final_config.rviz | 20261206 example_costmap.rviz 원본 기반, Narrow World 분리 실행에서 사용 |
-| launch/narrow_gazebo.launch.py | Gazebo, Robot State Publisher 및 Bridge 실행 |
-| launch/nav_bringup_narrow.launch.py | Narrow World용 Nav2 분리 실행 구성 |
-| scripts/run_narrow_navigation | Gazebo, RViz2, Nav2 터미널별 실행 |
-| behavior_trees/nav_thru.xml | 기존 분리 실행에서 Nav2가 참조하는 다중 목표 BT 설정 |
-| firmware/esp32/main/ | 20261212 MCU 통신 실습 원본 |
-| firmware/esp32/sdkconfig | Wi-Fi 및 Agent 주소를 비운 복사본 |
-| docs/ | Project #1 수도코드, 기존 BT 이미지, 기존 시연 영상 |
+| firmware/arduino/demo6/demo6.ino | 본인 Project #1 최종 Arduino 코드 |
+| final_project/simple_escape.py | 본인 3_lidar 실습 원본 |
+| final_project/simple_escape_baseline.py, simple_escape_fixed.py | 동기 비교 및 개선 FSM 코드 |
+| launch/mapping.launch.py, scripts/mapping.sh | 동기 2번 실행 구성을 제출 경로에 맞게 수정 |
+| config/mapper_params_online_async.yaml, mapping_gui.config, item2_burger_bridge.yaml | 2번 SLAM, Gazebo 및 TwistStamped 설정 |
+| worlds/item2/custom_world.world, rviz/item2_mapping.rviz | 2번 전용 환경; 기존 파일과 분리 |
+| map/item2_reference/custom_map.yaml, .pgm | 동기 예행 주행 지도 (개선 영상의 최종 지도 아님) |
+| config/narrow_gate_footprint.yaml, nav2_params.yaml | 본인 3번 최종 및 비교 설정 |
+| launch/narrow_gazebo.launch.py, nav_bringup_narrow.launch.py, scripts/run_narrow_navigation | 기존 3~4번 분리 실행 |
+| behavior_trees/nav_to.xml, nav_thru.xml | 기존 Project #2 BT 설정 |
+| map/narrow_map.yaml, .pgm, custom_map.yaml, .pgm | 본인 기존 시뮬레이션 지도 |
+| docs/ | 수도코드, FSM 그림, BT 이미지, 시연 영상, 동기 참고 자료 |
+| setup.py, package.xml, test/ | 실행 항목과 의존성 및 센서 콜백 테스트 |
 
-## 6. 추가해야 할 파일 및 검증
+동기 자료 출처: [wjdals05/Robotics-202534003 — final_project](https://github.com/wjdals05/Robotics-202534003/tree/main/final_project). 동기 코드·지도·그림·발표 자료 및 영상의 출처는 위에 표시했으며, 본인 독립 실험 결과로 표시하지 않았다. 원본 저장소에 별도의 라이선스가 명시되어 있지 않으므로 재배포 및 수업 제출 허용 여부는 확인해야 한다.
 
-- [ ] 실제 하드웨어용 최종 nav2_params.yaml (현재 임시 참조 파일 교체)
-- [ ] full_navigation.launch.py, nav_bringup_final.launch.py, pcb_robot_state_publisher.launch.py
-- [ ] odom_dynamic_tf.py
-- [x] 강사님 제공 pcb_robot.urdf
-- [x] 강사님 제공 narrow_world.world 및 narrow_map.yaml/.pgm
-- [ ] final_map.yaml/.pgm
-- [ ] 최종 RViz 설정 검증 또는 교체
-- [ ] LiDAR/Encoder/Motor 통합 MCU main.cpp 및 CMakeLists.txt
-- [x] scripts/arduino-ide, scripts/groot2, scripts/idfsh (수업 가이드 기반, 실행 환경 검증 전)
-- [ ] FSM Diagram, Project #1 알고리즘 이미지(현재 PDF는 확보)
-- [x] Narrow World 시연 영상
-- [ ] 최종 발표 PDF 및 custom_world 매핑, 실제 로봇 매핑/자율주행 영상
-- [ ] 최종 ROS2 패키지와 MCU 빌드, 실제 하드웨어 단일 Launch 실행 검증
+## 6. 제출 상태 및 남은 검증
 
-기존 수업 및 Project #1, Project #2 원본은 변경하지 않았다. build/, install/, log/, managed_components/와 실습용 백업은 이번 제출 폴더에 포함하지 않았다.
+- 1번: 본인 최종 코드, 수도코드, 시연 영상 확보.
+- 2번: FSM 코드, 그림, 실행 설정 및 원본 시연 링크 취합. 통합본의 Jazzy 빌드와 Gazebo 재실행 필요.
+- 3번: 기존 성공 Costmap/MPPI 설정 및 네 방 방문 영상 보존.
+- 4번: 기존 수정 BT, 스크린샷, 초기 위치 오류 및 장애물 시연 영상 보존.
+
+이번 취합에서는 실제 로봇 통합 자율주행 항목과 미완료 ESP-IDF 펌웨어 복사본을 제외했다. 강사님이 요구한 실기용 통합 Launch, 실측 지도 등은 이번 제출 범위 밖이다. 본인의 1~4번 전체 최종 발표 PDF는 별도 제출해야 한다. 동기 참고 PDF는 이를 대체하지 않는다. 기존 수업 폴더, Project #1 및 Project #2 원본은 변경하지 않았다.
